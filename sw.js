@@ -1,7 +1,11 @@
-const CACHE_NAME = 'migraine-tracker-v1';
+// Increment the cache version to trigger the 'activate' event and clear old caches.
+const CACHE_NAME = 'migraine-tracker-v2';
 const urlsToCache = [
   '/',
   '/index.html',
+  '/manifest.json', // Added manifest
+  '/icon-192x192.png', // Added icon for PWA
+  '/icon-512x512.png', // Added icon for PWA
   '/index.js',
   '/App.js',
   '/types.js',
@@ -15,11 +19,8 @@ const urlsToCache = [
   '/components/ErrorBoundary.js',
   '/services/dataMigration.js',
   '/services/utils.js',
-  'https://cdn.tailwindcss.com',
-  'https://esm.sh/react@19.0.0-rc.0',
-  'https://esm.sh/react-dom@19.0.0-rc.0/client',
-  'https://esm.sh/chart.js@4.4.3',
-  'https://esm.sh/chart.js@4.4.3/auto'
+  // External URLs have been removed from precaching.
+  // They will be cached on first use by the robust fetch handler below.
 ];
 
 self.addEventListener('install', event => {
@@ -27,6 +28,7 @@ self.addEventListener('install', event => {
     caches.open(CACHE_NAME)
       .then(cache => {
         console.log('Opened cache');
+        // By only caching local, same-origin files, the install step is much more reliable.
         return cache.addAll(urlsToCache);
       })
   );
@@ -39,7 +41,9 @@ self.addEventListener('activate', event => {
     caches.keys().then(cacheNames => {
       return Promise.all(
         cacheNames.map(cacheName => {
+          // If the cache name is not in our whitelist, we delete it.
           if (cacheWhitelist.indexOf(cacheName) === -1) {
+            console.log('Deleting old cache:', cacheName);
             return caches.delete(cacheName);
           }
         })
@@ -49,38 +53,42 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  // We only want to cache GET requests.
+  if (event.request.method !== 'GET') {
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request)
-      .then(response => {
-        // Cache hit - return response
-        if (response) {
-          return response;
+      .then(cachedResponse => {
+        // If the resource is in the cache, return it.
+        if (cachedResponse) {
+          return cachedResponse;
         }
 
+        // If the resource is not in the cache, fetch it from the network.
         return fetch(event.request).then(
-          response => {
-            // Check if we received a valid response
-            if (!response || response.status !== 200 || response.type !== 'basic') {
-              if (response.type === 'opaque' && response.url.startsWith('https://')) {
-                 // For opaque responses (like CDN resources), just return them without caching
-                 return response;
-              }
+          networkResponse => {
+            // We only cache valid responses to avoid caching errors.
+            // Opaque responses (from CDNs without CORS) don't have a status we can read,
+            // but we can still cache them.
+            if (networkResponse.ok || networkResponse.type === 'opaque') {
+              const responseToCache = networkResponse.clone();
+              caches.open(CACHE_NAME)
+                .then(cache => {
+                  cache.put(event.request, responseToCache);
+                });
             }
-
-            // IMPORTANT: Clone the response. A response is a stream
-            // and because we want the browser to consume the response
-            // as well as the cache consuming the response, we need
-            // to clone it so we have two streams.
-            const responseToCache = response.clone();
-
-            caches.open(CACHE_NAME)
-              .then(cache => {
-                cache.put(event.request, responseToCache);
-              });
-
-            return response;
+            
+            return networkResponse;
           }
-        );
+        ).catch(error => {
+            // This is triggered if the network request fails when the user is offline
+            // and the resource is not already in the cache.
+            console.error('Service Worker fetch failed:', event.request.url, error);
+            // The browser will handle the error and show its default offline page.
+            throw error;
+        });
       })
     );
 });
