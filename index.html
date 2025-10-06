@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Migraine Tracker</title>
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0C3B2E">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'dark-bg': '#061c17',
+              'dark-bg-secondary': '#0C3B2E',
+              'dark-border': '#4A6A50',
+              'dark-text-primary': '#EAEAEA',
+              'dark-text-secondary': '#A9A9A9',
+              'dark-primary': '#6D9773',
+              'dark-secondary': '#B46617',
+              'dark-accent': '#FFBA00',
+              'dark-success': '#81c784',
+              'dark-danger': '#e57373',
+              'dark-warning': '#FFBA00',
+            }
+          }
+        }
+      }
+    </script>
+  <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@19.0.0-rc.0",
+    "react-dom/client": "https://esm.sh/react-dom@19.0.0-rc.0/client",
+    "chart.js": "https://esm.sh/chart.js@4.4.3",
+    "chart.js/auto": "https://esm.sh/chart.js@4.4.3/auto",
+    "react-dom/": "https://esm.sh/react-dom@19.0.0-rc.0/",
+    "react/": "https://esm.sh/react@19.0.0-rc.0/",
+    "chart.js/": "https://aistudiocdn.com/chart.js@^4.5.0/"
+  }
+}
+</script>
+</head>
+  <body class="bg-dark-bg">
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').then(registration => {
+            console.log('ServiceWorker registration successful with scope: ', registration.scope);
+          }, err => {
+            console.log('ServiceWorker registration failed: ', err);
+          });
+        });
+      }
+    </script>
+  </body>
+</html>

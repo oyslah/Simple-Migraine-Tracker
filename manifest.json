@@ -1,0 +1,23 @@
+{
+  "name": "Migraine Tracker",
+  "short_name": "Migraine",
+  "description": "A privacy-first application to track migraine attacks, medications, and triggers. It uses data visualization to help users discover patterns and correlations, with all data stored locally on your device.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#061c17",
+  "theme_color": "#0C3B2E",
+  "icons": [
+    {
+      "src": "icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
