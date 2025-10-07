@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { MedicationType } from '../types.js';
-import { Card, Button, Modal, Label, Input, Select, Textarea, TrashIcon, PlusIcon, TabButton, Chip, BellIcon } from './ui.js';
+import { Card, Button, Modal, Label, Input, Select, Textarea, TrashIcon, PlusIcon, TabButton, Chip } from './ui.js';
 import AttackLogModal from './AttackLogModal.js';
 import { safeFormatDateTime, safeToDateTimeLocal } from '../services/utils.js';
 import { MOH_CATEGORIES } from '../constants.js';
@@ -9,8 +9,6 @@ const MedicationModal = ({ isOpen, onClose, onSave, medication }) => {
     const [name, setName] = React.useState('');
     const [type, setType] = React.useState(MedicationType.Abortive);
     const [dose, setDose] = React.useState('');
-    const [reminderEnabled, setReminderEnabled] = React.useState(false);
-    const [reminderTimes, setReminderTimes] = React.useState(['08:00']);
     const [mohCategories, setMohCategories] = React.useState([]);
 
     React.useEffect(() => {
@@ -18,29 +16,9 @@ const MedicationModal = ({ isOpen, onClose, onSave, medication }) => {
             setName(medication?.name || '');
             setType(medication?.type || MedicationType.Abortive);
             setDose(medication?.dose || '');
-            setReminderEnabled(medication?.reminderEnabled || false);
-            setReminderTimes(medication?.reminderTimes?.length ? medication.reminderTimes : ['08:00']);
             setMohCategories(medication?.mohCategories || []);
         }
     }, [isOpen, medication]);
-    
-    const handleTimeChange = (index, value) => {
-        setReminderTimes(prev => {
-            const newTimes = [...prev];
-            newTimes[index] = value;
-            return newTimes;
-        });
-    };
-
-    const handleAddTime = () => {
-        setReminderTimes(prev => [...prev, '']);
-    };
-
-    const handleRemoveTime = (index) => {
-        if (reminderTimes.length > 1) {
-            setReminderTimes(prev => prev.filter((_, i) => i !== index));
-        }
-    };
 
     const handleCategoryToggle = (category) => {
         setMohCategories(prev => 
@@ -50,33 +28,12 @@ const MedicationModal = ({ isOpen, onClose, onSave, medication }) => {
         );
     };
     
-    const handleReminderToggle = (e) => {
-        const isEnabled = e.target.checked;
-        setReminderEnabled(isEnabled);
-        
-        if (!isEnabled || typeof Notification === 'undefined') {
-            return;
-        }
-
-        if (Notification.permission === 'default') {
-            Notification.requestPermission().then(permission => {
-                if (permission === 'denied') {
-                    alert("You've blocked notifications. To get reminders, you'll need to enable them for the app in your device's settings.");
-                }
-            });
-        } else if (Notification.permission === 'denied') {
-            alert("Notifications are blocked. To get reminders, please go to the 'App Settings' tab or update the notification settings for this app.");
-        }
-    };
-
     const handleSave = () => {
         onSave({
             id: medication?.id || '',
             name, 
             type, 
             dose, 
-            reminderEnabled: type === MedicationType.Preventive ? reminderEnabled : undefined, 
-            reminderTimes: type === MedicationType.Preventive ? reminderTimes.filter(t => t) : undefined,
             mohCategories: type === MedicationType.Abortive ? mohCategories : undefined,
         });
     };
@@ -114,41 +71,6 @@ const MedicationModal = ({ isOpen, onClose, onSave, medication }) => {
                             category
                         )
                     ))
-                )
-            ),
-            
-            type === MedicationType.Preventive && React.createElement('div', { className: "space-y-4 pt-4 mt-4 border-t border-dark-border" },
-                React.createElement('div', { className: "flex items-center space-x-2" },
-                    React.createElement('input', { type: "checkbox", id: "reminder", checked: reminderEnabled, onChange: handleReminderToggle, className: "h-4 w-4 rounded border-dark-border text-dark-primary focus:ring-dark-primary" }),
-                    React.createElement(Label, { htmlFor: "reminder", className: "mb-0" }, "Enable daily reminder(s)?")
-                ),
-                reminderEnabled && React.createElement('div', { className: "space-y-2" },
-                    React.createElement(Label, null, "Reminder Times"),
-                    reminderTimes.map((time, index) => (
-                        React.createElement('div', { key: index, className: "flex items-center gap-2" },
-                            React.createElement(Input,
-                                {
-                                    type: "time",
-                                    value: time,
-                                    onChange: e => handleTimeChange(index, e.target.value),
-                                    className: "flex-grow"
-                                }
-                            ),
-                            React.createElement(Button,
-                                {
-                                    variant: "danger",
-                                    onClick: () => handleRemoveTime(index),
-                                    disabled: reminderTimes.length <= 1,
-                                    className: `p-2 ${reminderTimes.length <= 1 ? 'cursor-not-allowed opacity-50' : ''}`,
-                                    "aria-label": "Remove time"
-                                },
-                                React.createElement(TrashIcon)
-                            )
-                        )
-                    )),
-                    React.createElement(Button, { variant: "secondary", onClick: handleAddTime, className: "mt-2 text-sm w-full" },
-                        React.createElement(PlusIcon), " Add another time"
-                    )
                 )
             )
         ),
@@ -477,12 +399,7 @@ const MedicationManager = ({ medications, setMedications, medicationIntakes, upd
                 React.createElement('li', { key: med.id, className: "flex justify-between items-center p-3 bg-dark-bg rounded" },
                     React.createElement('div', null,
                         React.createElement('span', { className: "font-semibold" }, med.name),
-                        React.createElement('span', { className: "text-xs text-dark-text-secondary ml-2" }, `(${MED_TYPE_DISPLAY[med.type] || med.type})`),
-                        med.type === MedicationType.Preventive && med.reminderEnabled && med.reminderTimes && (
-                            React.createElement('div', { className: "flex items-center text-xs text-dark-accent mt-1" },
-                                React.createElement(BellIcon), React.createElement('span', { className: "ml-1" }, `Reminders at ${med.reminderTimes.join(', ')}`)
-                            )
-                        )
+                        React.createElement('span', { className: "text-xs text-dark-text-secondary ml-2" }, `(${MED_TYPE_DISPLAY[med.type] || med.type})`)
                     ),
                     React.createElement('div', { className: 'flex gap-2' },
                        React.createElement(Button, { variant: "secondary", onClick: () => { setEditingMed(med); setIsMedModalOpen(true); } }, "Edit"),
@@ -795,144 +712,6 @@ const DataManager = ({ appData, setAppData }) => {
     );
 };
 
-const AppSettings = ({ checkinReminderEnabled, setCheckinReminderEnabled, checkinReminderTime, setCheckinReminderTime, ongoingAttackReminderEnabled, setOngoingAttackReminderEnabled, ongoingAttackReminderFrequency, setOngoingAttackReminderFrequency }) => {
-    const isNotificationApiSupported = typeof Notification !== 'undefined';
-    const [permission, setPermission] = React.useState(isNotificationApiSupported ? Notification.permission : 'denied');
-
-    const requestPermission = () => {
-        if (isNotificationApiSupported && Notification.permission === 'default') {
-            Notification.requestPermission().then(newPermission => {
-                setPermission(newPermission);
-            });
-        }
-    };
-
-    React.useEffect(() => {
-        if (!isNotificationApiSupported) return;
-
-        const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                setPermission(Notification.permission);
-            }
-        };
-        
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-        
-        return () => {
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        }
-    }, [isNotificationApiSupported]);
-
-    const renderPermissionStatus = () => {
-        if (!isNotificationApiSupported) {
-            return React.createElement('p', { className: "text-dark-text-secondary" }, "Notifications are not supported by your browser.");
-        }
-        
-        switch (permission) {
-            case 'granted':
-                return React.createElement('p', { className: "text-dark-success" }, "Enabled. You will receive medication reminders.");
-            case 'denied':
-                return React.createElement('p', { className: "text-dark-danger" }, "Disabled. To receive reminders, please enable notifications for this app in your device's settings.");
-            default:
-                return React.createElement('p', { className: "text-dark-text-secondary" }, "Not configured. Click the button to enable reminders.");
-        }
-    };
-
-    return React.createElement(Card, { title: "App Settings" },
-        React.createElement('div', { className: "space-y-6 divide-y divide-dark-border" },
-            React.createElement('div', { className: "pt-6 first:pt-0" },
-                React.createElement('h4', { className: "font-semibold text-dark-text-primary" }, "Notification Permissions"),
-                React.createElement('p', { className: "text-sm text-dark-text-secondary mb-2" },
-                    "Migraine Tracker can send you notifications for your preventive medication reminders. This requires your permission."
-                ),
-                React.createElement('div', { className: "p-4 bg-dark-bg rounded-lg flex items-center justify-between flex-wrap gap-4" },
-                    React.createElement('div', null,
-                        React.createElement('p', { className: "font-medium" }, "Status"),
-                        renderPermissionStatus()
-                    ),
-                    isNotificationApiSupported && permission === 'default' && (
-                        React.createElement(Button, { onClick: requestPermission }, "Enable Notifications")
-                    )
-                )
-            ),
-            React.createElement('div', { className: "pt-6 first:pt-0" },
-                React.createElement('h4', { className: "font-semibold text-dark-text-primary" }, "Daily Check-in Reminder"),
-                React.createElement('p', { className: "text-sm text-dark-text-secondary mb-2" },
-                    "Enable a daily notification to remind you to complete your check-in. This requires notification permissions to be granted."
-                ),
-                React.createElement('div', { className: "p-4 bg-dark-bg rounded-lg space-y-4" },
-                    React.createElement('div', { className: "flex items-center space-x-2" },
-                        React.createElement('input',
-                            {
-                                type: "checkbox",
-                                id: "checkin-reminder",
-                                checked: checkinReminderEnabled,
-                                onChange: e => setCheckinReminderEnabled(e.target.checked),
-                                className: "h-4 w-4 rounded border-dark-border text-dark-primary focus:ring-dark-primary"
-                            }
-                        ),
-                        React.createElement(Label, { htmlFor: "checkin-reminder", className: "mb-0" }, "Enable daily check-in reminder")
-                    ),
-                    checkinReminderEnabled && (
-                        React.createElement('div', null,
-                            React.createElement(Label, { htmlFor: "checkin-time" }, "Reminder Time"),
-                            React.createElement(Input,
-                                {
-                                    type: "time",
-                                    id: "checkin-time",
-                                    value: checkinReminderTime,
-                                    onChange: e => setCheckinReminderTime(e.target.value),
-                                    className: "max-w-xs"
-                                }
-                            )
-                        )
-                    )
-                )
-            ),
-            React.createElement('div', { className: "pt-6 first:pt-0" },
-                React.createElement('h4', { className: "font-semibold text-dark-text-primary" }, "Ongoing Attack Reminder"),
-                React.createElement('p', { className: "text-sm text-dark-text-secondary mb-2" },
-                    "Receive periodic notifications while a migraine attack is active to remind you to check in. This requires notification permissions to be granted."
-                ),
-                React.createElement('div', { className: "p-4 bg-dark-bg rounded-lg space-y-4" },
-                    React.createElement('div', { className: "flex items-center space-x-2" },
-                        React.createElement('input',
-                            {
-                                type: "checkbox",
-                                id: "ongoing-attack-reminder",
-                                checked: ongoingAttackReminderEnabled,
-                                onChange: e => setOngoingAttackReminderEnabled(e.target.checked),
-                                className: "h-4 w-4 rounded border-dark-border text-dark-primary focus:ring-dark-primary"
-                            }
-                        ),
-                        React.createElement(Label, { htmlFor: "ongoing-attack-reminder", className: "mb-0" }, "Enable ongoing attack reminders")
-                    ),
-                    ongoingAttackReminderEnabled && (
-                        React.createElement('div', null,
-                            React.createElement(Label, { htmlFor: "ongoing-attack-frequency" }, "Reminder Frequency (hours)"),
-                            React.createElement(Input,
-                                {
-                                    type: "number",
-                                    id: "ongoing-attack-frequency",
-                                    value: ongoingAttackReminderFrequency,
-                                    onChange: e => {
-                                        const value = parseInt(e.target.value, 10);
-                                        if (value > 0) {
-                                            setOngoingAttackReminderFrequency(value);
-                                        }
-                                    },
-                                    min: "1",
-                                    className: "max-w-xs"
-                                }
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    );
-};
-
 const LogAndSettings = (props) => {
     const [activeTab, setActiveTab] = React.useState('attacks');
 
@@ -945,8 +724,7 @@ const LogAndSettings = (props) => {
                 React.createElement(TabButton, { active: activeTab === 'triggers', onClick: () => setActiveTab('triggers') }, "Triggers"),
                 React.createElement(TabButton, { active: activeTab === 'symptoms', onClick: () => setActiveTab('symptoms') }, "Symptoms"),
                 React.createElement(TabButton, { active: activeTab === 'checkins', onClick: () => setActiveTab('checkins') }, "Daily Check-ins"),
-                React.createElement(TabButton, { active: activeTab === 'data', onClick: () => setActiveTab('data') }, "Data Management"),
-                React.createElement(TabButton, { active: activeTab === 'settings', onClick: () => setActiveTab('settings') }, "App Settings")
+                React.createElement(TabButton, { active: activeTab === 'data', onClick: () => setActiveTab('data') }, "Data Management")
             )
         ),
         React.createElement('div', null,
@@ -955,19 +733,7 @@ const LogAndSettings = (props) => {
             activeTab === 'triggers' && React.createElement(TriggerManager, props),
             activeTab === 'symptoms' && React.createElement(SymptomManager, props),
             activeTab === 'checkins' && React.createElement(CheckinManager, props),
-            activeTab === 'data' && React.createElement(DataManager, props),
-            activeTab === 'settings' && React.createElement(AppSettings, 
-                {
-                    checkinReminderEnabled: props.checkinReminderEnabled,
-                    setCheckinReminderEnabled: props.setCheckinReminderEnabled,
-                    checkinReminderTime: props.checkinReminderTime,
-                    setCheckinReminderTime: props.setCheckinReminderTime,
-                    ongoingAttackReminderEnabled: props.ongoingAttackReminderEnabled,
-                    setOngoingAttackReminderEnabled: props.setOngoingAttackReminderEnabled,
-                    ongoingAttackReminderFrequency: props.ongoingAttackReminderFrequency,
-                    setOngoingAttackReminderFrequency: props.setOngoingAttackReminderFrequency
-                }
-            )
+            activeTab === 'data' && React.createElement(DataManager, props)
         )
     );
 };

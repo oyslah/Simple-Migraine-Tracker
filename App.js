@@ -1,11 +1,9 @@
 import React, { Suspense } from 'react';
 import { MedicationType } from './types.js';
 import { DEFAULT_TRIGGERS, DEFAULT_MEDICATIONS, DEFAULT_MOH_RULES, DEFAULT_SYMPTOMS } from './constants.js';
-import { MenuIcon, XIcon, ChartBarIcon, CogIcon, BellIcon, Card, HomeIcon } from './components/ui.js';
-import { Modal, Button } from './components/ui.js';
+import { MenuIcon, XIcon, ChartBarIcon, CogIcon, Card, HomeIcon } from './components/ui.js';
 import { migrateAttacks, migrateTriggerLogs, migrateMedications, migrateMedicationIntakes, migrateTriggers, migrateMohRules, migrateSymptoms } from './services/dataMigration.js';
 import ErrorBoundary from './components/ErrorBoundary.js';
-import { toLocalDateString } from './services/utils.js';
 
 const Dashboard = React.lazy(() => import('./components/Dashboard.js'));
 const Analytics = React.lazy(() => import('./components/Analytics.js'));
@@ -73,142 +71,9 @@ const App = () => {
   const [symptoms, setSymptoms] = useLocalStorage('mygraine_symptoms', DEFAULT_SYMPTOMS, migrateSymptoms);
   const [triggerLogs, setTriggerLogs] = useLocalStorage('mygraine_trigger_logs', [], migrateTriggerLogs);
   const [mohRules, setMohRules] = useLocalStorage('mygraine_moh_rules', DEFAULT_MOH_RULES, migrateMohRules);
-  const [checkinReminderEnabled, setCheckinReminderEnabled] = useLocalStorage('mygraine_checkin_reminder_enabled', true);
-  const [checkinReminderTime, setCheckinReminderTime] = useLocalStorage('mygraine_checkin_reminder_time', '20:00');
-  const [ongoingAttackReminderEnabled, setOngoingAttackReminderEnabled] = useLocalStorage('mygraine_ongoing_attack_reminder_enabled', true);
-  const [ongoingAttackReminderFrequency, setOngoingAttackReminderFrequency] = useLocalStorage('mygraine_ongoing_attack_reminder_frequency', 2); // in hours
-  const [lastOngoingNotification, setLastOngoingNotification] = useLocalStorage('mygraine_last_ongoing_notification', null);
   
   const [currentView, setCurrentView] = React.useState('home');
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
-  
-  const [dueReminders, setDueReminders] = React.useState([]);
-  const reminderIntervalRef = React.useRef(null);
-
-  // Reminder checking logic - refactored for stability
-  const checkReminders = React.useCallback(() => {
-    const now = new Date();
-    const currentTime = now.toTimeString().slice(0, 5); // HH:MM
-
-    setDueReminders(currentDueReminders => {
-        const dueNow = medications.filter(med => 
-            med.type === MedicationType.Preventive && 
-            med.reminderEnabled &&
-            med.reminderTimes?.includes(currentTime) &&
-            !currentDueReminders.some(dr => dr.id === med.id)
-        );
-
-        if (dueNow.length > 0) {
-            // Trigger push notifications if permission is granted
-            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                dueNow.forEach(med => {
-                    new Notification('Migraine Tracker: Medication Reminder', {
-                        body: `It's time to take ${med.name} (${med.dose || 'your prescribed dose'}).`,
-                        tag: `migraine-moose-reminder-${med.id}` // Prevents duplicate notifications
-                    });
-                });
-            }
-            return [...currentDueReminders, ...dueNow];
-        }
-        return currentDueReminders;
-    });
-  }, [medications]);
-
-  React.useEffect(() => {
-    checkReminders(); // check on load
-    const intervalId = setInterval(checkReminders, 60000); // check every minute
-    return () => clearInterval(intervalId);
-  }, [checkReminders]);
-  
-  // Daily Check-in Reminder Logic
-  const checkCheckinReminder = React.useCallback(() => {
-    if (!checkinReminderEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-        return;
-    }
-
-    const now = new Date();
-    const currentTime = now.toTimeString().slice(0, 5); // HH:MM
-
-    if (currentTime === checkinReminderTime) {
-        const todayDate = toLocalDateString(now);
-        const hasCheckedInToday = triggerLogs.some(log => log.date === todayDate);
-
-        if (!hasCheckedInToday) {
-            new Notification('Migraine Tracker: Daily Check-in', {
-                body: "Don't forget to log your potential triggers for today!",
-                tag: `migraine-moose-checkin-reminder-${todayDate}` // Prevents duplicate notifications for the same day
-            });
-        }
-    }
-  }, [checkinReminderEnabled, checkinReminderTime, triggerLogs]);
-  
-  React.useEffect(() => {
-    // Check on load to handle cases where the app is opened at the exact reminder time.
-    checkCheckinReminder();
-    // Set up an interval to check every minute.
-    const intervalId = setInterval(checkCheckinReminder, 60000);
-    return () => clearInterval(intervalId);
-  }, [checkCheckinReminder]);
-
-  // Ongoing Attack Reminder Logic
-  const checkOngoingAttackReminder = React.useCallback(() => {
-      if (!ongoingAttackReminderEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-          return;
-      }
-
-      const ongoingAttack = attacks[0] && !attacks[0].endTime ? attacks[0] : null;
-
-      if (!ongoingAttack) {
-          if (lastOngoingNotification) {
-              setLastOngoingNotification(null);
-          }
-          return;
-      }
-      
-      if (lastOngoingNotification && lastOngoingNotification.attackId !== ongoingAttack.id) {
-            setLastOngoingNotification(null);
-            return;
-      }
-      
-      const now = new Date();
-      const frequencyInMs = ongoingAttackReminderFrequency * 60 * 60 * 1000;
-      
-      const lastNotifiedTime = lastOngoingNotification ? new Date(lastOngoingNotification.timestamp).getTime() : new Date(ongoingAttack.startTime).getTime();
-      
-      if (now.getTime() - lastNotifiedTime >= frequencyInMs) {
-          const startTime = new Date(ongoingAttack.startTime);
-          const diffMs = now.getTime() - startTime.getTime();
-          const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
-          const totalDays = Math.floor(totalHours / 24);
-          const remainingHours = totalHours % 24;
-
-          let durationText = '';
-          if (totalDays > 0) {
-              durationText += `${totalDays} day${totalDays !== 1 ? 's' : ''}`;
-              if (remainingHours > 0) {
-                    durationText += ` and ${remainingHours} hour${remainingHours !== 1 ? 's' : ''}`;
-              }
-          } else {
-              durationText = `${totalHours} hour${totalHours !== 1 ? 's' : ''}`;
-          }
-
-          new Notification('Migraine Tracker: Ongoing Attack', {
-              body: `You have been having a migraine attack for ${durationText}. Has anything changed?`,
-              tag: `migraine-moose-ongoing-attack-${ongoingAttack.id}`
-          });
-
-          setLastOngoingNotification({
-              attackId: ongoingAttack.id,
-              timestamp: now.toISOString()
-          });
-      }
-  }, [attacks, ongoingAttackReminderEnabled, ongoingAttackReminderFrequency, lastOngoingNotification, setLastOngoingNotification]);
-  
-  React.useEffect(() => {
-      checkOngoingAttackReminder();
-      const intervalId = setInterval(checkOngoingAttackReminder, 60000);
-      return () => clearInterval(intervalId);
-  }, [checkOngoingAttackReminder]);
 
   const safeTimeSort = (a, b) => {
     try {
@@ -260,40 +125,6 @@ const App = () => {
         return newLogs.sort((a, b) => safeTimeSort(a.date, b.date));
     });
   };
-
-  const handleConfirmReminders = () => {
-    const now = new Date().toISOString();
-    dueReminders.forEach(med => {
-        addMedicationIntake({
-            id: `intake-${Date.now()}-${med.id}`,
-            medicationId: med.id,
-            timestamp: now,
-            dose: med.dose || 'N/A'
-        });
-    });
-    setDueReminders([]);
-    if(reminderIntervalRef.current) clearTimeout(reminderIntervalRef.current);
-  };
-
-  const handleSnoozeReminder = () => {
-    // Re-prompt in 30 minutes
-    if(reminderIntervalRef.current) clearTimeout(reminderIntervalRef.current);
-    const reminderMeds = [...dueReminders];
-    setDueReminders([]);
-    reminderIntervalRef.current = window.setTimeout(() => {
-        setDueReminders(reminderMeds);
-    }, 30 * 60 * 1000);
-  };
-
-  const handleDismissReminder = () => {
-      // Snooze for 5 minutes. The reminder will reappear until confirmed.
-      if(reminderIntervalRef.current) clearTimeout(reminderIntervalRef.current);
-      const reminderMeds = [...dueReminders];
-      setDueReminders([]);
-      reminderIntervalRef.current = window.setTimeout(() => {
-          setDueReminders(reminderMeds);
-      }, 5 * 60 * 1000);
-  }
 
   const sortedAttacks = React.useMemo(() => {
     try {
@@ -356,27 +187,15 @@ const App = () => {
           upsertTriggerLog: upsertTriggerLog,
           mohRules: mohRules,
           setMohRules: setMohRules,
-          checkinReminderEnabled: checkinReminderEnabled,
-          setCheckinReminderEnabled: setCheckinReminderEnabled,
-          checkinReminderTime: checkinReminderTime,
-          setCheckinReminderTime: setCheckinReminderTime,
-          ongoingAttackReminderEnabled: ongoingAttackReminderEnabled,
-          setOngoingAttackReminderEnabled: setOngoingAttackReminderEnabled,
-          ongoingAttackReminderFrequency: ongoingAttackReminderFrequency,
-          setOngoingAttackReminderFrequency: setOngoingAttackReminderFrequency,
-          appData: { attacks, medications, medicationIntakes, triggers, triggerLogs, mohRules, symptoms, checkinReminderEnabled, checkinReminderTime, ongoingAttackReminderEnabled, ongoingAttackReminderFrequency },
+          appData: { attacks, medications, medicationIntakes, triggers, triggerLogs, mohRules, symptoms },
           setAppData: (data) => {
-            setAttacks(data.attacks);
-            setMedications(data.medications);
-            setMedicationIntakes(data.medicationIntakes);
-            setTriggers(data.triggers);
-            setTriggerLogs(data.triggerLogs);
-            setMohRules(data.mohRules);
+            setAttacks(data.attacks || []);
+            setMedications(data.medications || []);
+            setMedicationIntakes(data.medicationIntakes || []);
+            setTriggers(data.triggers || []);
+            setTriggerLogs(data.triggerLogs || []);
+            setMohRules(data.mohRules || []);
             setSymptoms(data.symptoms || DEFAULT_SYMPTOMS);
-            setCheckinReminderEnabled(data.checkinReminderEnabled ?? true);
-            setCheckinReminderTime(data.checkinReminderTime || '20:00');
-            setOngoingAttackReminderEnabled(data.ongoingAttackReminderEnabled ?? true);
-            setOngoingAttackReminderFrequency(data.ongoingAttackReminderFrequency ?? 2);
           }
         });
       default:
@@ -442,25 +261,6 @@ const App = () => {
             renderView()
           )
         )
-      ),
-
-      React.createElement(Modal, { isOpen: dueReminders.length > 0, onClose: handleDismissReminder, title: "Medication Reminder" },
-          React.createElement('div', { className: "space-y-2" },
-            React.createElement('div', { className: 'flex items-center gap-2 text-dark-warning mb-4' },
-              React.createElement(BellIcon),
-              React.createElement('p', { className: "font-semibold" }, "It's time to take your preventive medication(s):")
-            ),
-              React.createElement('ul', { className: 'list-disc list-inside' },
-              dueReminders.map(med => (
-                  React.createElement('li', { key: med.id }, `${med.name} (${med.dose})`)
-              ))
-              )
-          ),
-          React.createElement('div', { className: "mt-6 flex justify-end space-x-2" },
-            React.createElement(Button, { variant: "secondary", onClick: handleDismissReminder }, "Dismiss"),
-            React.createElement(Button, { variant: "secondary", onClick: handleSnoozeReminder }, "Snooze 30 min"),
-            React.createElement(Button, { variant: "primary", onClick: handleConfirmReminders }, "Confirm All Taken")
-          )
       )
     )
   );
