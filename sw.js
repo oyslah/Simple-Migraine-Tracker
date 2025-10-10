@@ -1,5 +1,5 @@
 // Increment the cache version to trigger the 'activate' event and clear old caches.
-const CACHE_NAME = 'migraine-tracker-v2';
+const CACHE_NAME = 'migraine-tracker-v3';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -19,6 +19,7 @@ const urlsToCache = [
   '/components/ErrorBoundary.js',
   '/services/dataMigration.js',
   '/services/utils.js',
+  '/services/db.js',
   // External URLs have been removed from precaching.
   // They will be cached on first use by the robust fetch handler below.
 ];

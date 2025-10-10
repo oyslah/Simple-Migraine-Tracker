@@ -78,7 +78,7 @@ const AttackLogModal = ({ isOpen, onClose, onSave, attack, symptoms: availableSy
             // Add any newly created custom symptoms to the master list
             const newCustomSymptoms = symptoms.filter(s => !availableSymptoms.includes(s));
             if (newCustomSymptoms.length > 0) {
-                setSymptoms(prev => [...new Set([...prev, ...newCustomSymptoms])]);
+                setSymptoms([...new Set([...availableSymptoms, ...newCustomSymptoms])]);
             }
 
             onSave(newAttack);

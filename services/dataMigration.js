@@ -174,8 +174,10 @@ export const migrateMohRules = (data) => {
         .filter((rule) => rule !== null);
 };
 
-// Ensures every symptom object is a string.
+// Ensures symptom data is in the object format {id, name} required by the database.
 export const migrateSymptoms = (data) => {
     if (!Array.isArray(data)) return [];
-    return data.filter((symptom) => typeof symptom === 'string');
+    // Convert string array to object array for DB storage
+    return data.filter((symptom) => typeof symptom === 'string' && symptom)
+        .map(symptom => ({ id: symptom, name: symptom }));
 };

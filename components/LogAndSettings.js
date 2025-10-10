@@ -4,6 +4,16 @@ import { Card, Button, Modal, Label, Input, Select, Textarea, TrashIcon, PlusIco
 import AttackLogModal from './AttackLogModal.js';
 import { safeFormatDateTime, safeToDateTimeLocal } from '../services/utils.js';
 import { MOH_CATEGORIES } from '../constants.js';
+import { db } from '../services/db.js';
+import { 
+    migrateAttacks, 
+    migrateTriggerLogs, 
+    migrateMedications, 
+    migrateMedicationIntakes, 
+    migrateTriggers, 
+    migrateMohRules, 
+    migrateSymptoms 
+} from '../services/dataMigration.js';
 
 const MedicationModal = ({ isOpen, onClose, onSave, medication }) => {
     const [name, setName] = React.useState('');
@@ -514,13 +524,13 @@ const SymptomManager = ({ symptoms, setSymptoms }) => {
     
     const handleAddSymptom = () => {
         if (newSymptomName && !symptoms.some(s => s.toLowerCase() === newSymptomName.toLowerCase())) {
-            setSymptoms(prev => [...prev, newSymptomName]);
+            setSymptoms([...symptoms, newSymptomName]);
             setNewSymptomName('');
         }
     };
     
     const handleDeleteSymptom = (symptomToDelete) => {
-        setSymptoms(prev => prev.filter(s => s !== symptomToDelete));
+        setSymptoms(symptoms.filter(s => s !== symptomToDelete));
     };
 
     return React.createElement(Card, { title: "Manage Symptoms" },
@@ -642,11 +652,21 @@ const CheckinManager = ({ triggerLogs, triggers, upsertTriggerLog }) => {
     );
 };
 
-const DataManager = ({ appData, setAppData }) => {
+const DataManager = () => {
     const fileInputRef = React.useRef(null);
 
-    const handleExport = () => {
+    const handleExport = async () => {
         try {
+            const appData = {
+                attacks: await db.attacks.toArray(),
+                medications: await db.medications.toArray(),
+                medicationIntakes: await db.medicationIntakes.toArray(),
+                triggers: await db.triggers.toArray(),
+                symptoms: await db.symptoms.toArray(),
+                triggerLogs: await db.triggerLogs.toArray(),
+                mohRules: await db.mohRules.toArray(),
+            };
+
             const dataStr = JSON.stringify(appData, null, 2);
             const dataBlob = new Blob([dataStr], { type: 'application/json' });
             const url = URL.createObjectURL(dataBlob);
@@ -677,19 +697,45 @@ const DataManager = ({ appData, setAppData }) => {
         }
 
         const reader = new FileReader();
-        reader.onload = (e) => {
+        reader.onload = async (e) => {
             try {
                 const text = e.target?.result;
                 if (typeof text !== 'string') throw new Error("File is not valid text");
                 const data = JSON.parse(text);
+
                 // Basic validation
-                if (data && typeof data === 'object' && Array.isArray(data.attacks)) {
-                    setAppData(data);
-                    alert('Data imported successfully! The app will now reload.');
-                    window.location.reload();
-                } else {
-                    throw new Error("Invalid data format");
+                if (!data || typeof data !== 'object' || !Array.isArray(data.attacks)) {
+                     throw new Error("Invalid data format");
                 }
+
+                // Ensure backward compatibility by running all imported data through migration functions.
+                const migratedData = {
+                    attacks: data.attacks ? migrateAttacks(data.attacks) : [],
+                    medications: data.medications ? migrateMedications(data.medications) : [],
+                    medicationIntakes: data.medicationIntakes ? migrateMedicationIntakes(data.medicationIntakes) : [],
+                    triggers: data.triggers ? migrateTriggers(data.triggers) : [],
+                    symptoms: data.symptoms ? migrateSymptoms(data.symptoms) : [],
+                    triggerLogs: data.triggerLogs ? migrateTriggerLogs(data.triggerLogs) : [],
+                    mohRules: data.mohRules ? migrateMohRules(data.mohRules) : [],
+                };
+                
+                await db.transaction('rw', db.attacks, db.medications, db.medicationIntakes, db.triggers, db.symptoms, db.triggerLogs, db.mohRules, async () => {
+                    // Clear all existing data
+                    await Promise.all(Object.values(db.tables).map(table => table.clear()));
+
+                    // Bulk add new, migrated data
+                    if (migratedData.attacks.length > 0) await db.attacks.bulkAdd(migratedData.attacks);
+                    if (migratedData.medications.length > 0) await db.medications.bulkAdd(migratedData.medications);
+                    if (migratedData.medicationIntakes.length > 0) await db.medicationIntakes.bulkAdd(migratedData.medicationIntakes);
+                    if (migratedData.triggers.length > 0) await db.triggers.bulkAdd(migratedData.triggers);
+                    if (migratedData.symptoms.length > 0) await db.symptoms.bulkAdd(migratedData.symptoms);
+                    if (migratedData.triggerLogs.length > 0) await db.triggerLogs.bulkAdd(migratedData.triggerLogs);
+                    if (migratedData.mohRules.length > 0) await db.mohRules.bulkAdd(migratedData.mohRules);
+                });
+
+                alert('Data imported successfully! The app will now reload.');
+                window.location.reload();
+
             } catch (error) {
                 console.error("Import failed:", error);
                 alert("Failed to import data. The file may be corrupt or in the wrong format.");

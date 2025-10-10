@@ -4,50 +4,11 @@ import { DEFAULT_TRIGGERS, DEFAULT_MEDICATIONS, DEFAULT_MOH_RULES, DEFAULT_SYMPT
 import { MenuIcon, XIcon, ChartBarIcon, CogIcon, Card, HomeIcon } from './components/ui.js';
 import { migrateAttacks, migrateTriggerLogs, migrateMedications, migrateMedicationIntakes, migrateTriggers, migrateMohRules, migrateSymptoms } from './services/dataMigration.js';
 import ErrorBoundary from './components/ErrorBoundary.js';
+import { db } from './services/db.js';
 
 const Dashboard = React.lazy(() => import('./components/Dashboard.js'));
 const Analytics = React.lazy(() => import('./components/Analytics.js'));
 const LogAndSettings = React.lazy(() => import('./components/LogAndSettings.js'));
-
-const useLocalStorage = (
-  key,
-  initialValue,
-  migrationFn
-) => {
-  const [storedValue, setStoredValue] = React.useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      if (item === null) {
-        return initialValue;
-      }
-      
-      let parsed = JSON.parse(item);
-
-      // If a migration function is provided, run it on the parsed data.
-      if (migrationFn) {
-        parsed = migrationFn(parsed);
-      }
-
-      return parsed ?? initialValue;
-    } catch (error) {
-      console.error(`Error reading or migrating localStorage key “${key}”:`, error);
-      return initialValue;
-    }
-  });
-
-  const setValue = (value) => {
-    try {
-      const valueToStore = value instanceof Function ? value(storedValue) : value;
-      setStoredValue(valueToStore);
-      window.localStorage.setItem(key, JSON.stringify(valueToStore));
-    } catch (error)
-    {
-      console.error(`Error setting localStorage key “${key}”:`, error);
-    }
-  };
-
-  return [storedValue, setValue];
-};
 
 const AnalyticsErrorFallback = () => (
     React.createElement(Card, { title: "Analytics Error" },
@@ -64,76 +25,181 @@ const AnalyticsErrorFallback = () => (
 );
 
 const App = () => {
-  const [attacks, setAttacks] = useLocalStorage('mygraine_attacks', [], migrateAttacks);
-  const [medications, setMedications] = useLocalStorage('mygraine_medications', DEFAULT_MEDICATIONS, migrateMedications);
-  const [medicationIntakes, setMedicationIntakes] = useLocalStorage('mygraine_medication_intakes', [], migrateMedicationIntakes);
-  const [triggers, setTriggers] = useLocalStorage('mygraine_triggers', DEFAULT_TRIGGERS, migrateTriggers);
-  const [symptoms, setSymptoms] = useLocalStorage('mygraine_symptoms', DEFAULT_SYMPTOMS, migrateSymptoms);
-  const [triggerLogs, setTriggerLogs] = useLocalStorage('mygraine_trigger_logs', [], migrateTriggerLogs);
-  const [mohRules, setMohRules] = useLocalStorage('mygraine_moh_rules', DEFAULT_MOH_RULES, migrateMohRules);
+    const [isLoading, setIsLoading] = React.useState(true);
+    const [attacks, setAttacks] = React.useState([]);
+    const [medications, setMedications] = React.useState([]);
+    const [medicationIntakes, setMedicationIntakes] = React.useState([]);
+    const [triggers, setTriggers] = React.useState([]);
+    const [symptoms, setSymptoms] = React.useState([]);
+    const [triggerLogs, setTriggerLogs] = React.useState([]);
+    const [mohRules, setMohRules] = React.useState([]);
+
+    React.useEffect(() => {
+        const loadData = async () => {
+            try {
+                const migrationNeeded = !localStorage.getItem('mygraine_migration_to_idb_complete_v1');
+
+                if (migrationNeeded) {
+                    console.log("Migration to IndexedDB needed. Starting process...");
+                    const lsKeys = {
+                        attacks: 'mygraine_attacks',
+                        medications: 'mygraine_medications',
+                        medicationIntakes: 'mygraine_medication_intakes',
+                        triggers: 'mygraine_triggers',
+                        symptoms: 'mygraine_symptoms',
+                        triggerLogs: 'mygraine_trigger_logs',
+                        mohRules: 'mygraine_moh_rules',
+                    };
+
+                    const migrationFns = {
+                        attacks: migrateAttacks,
+                        medications: migrateMedications,
+                        medicationIntakes: migrateMedicationIntakes,
+                        triggers: migrateTriggers,
+                        symptoms: migrateSymptoms,
+                        triggerLogs: migrateTriggerLogs,
+                        mohRules: migrateMohRules,
+                    };
+                    
+                    const defaultValues = {
+                        medications: DEFAULT_MEDICATIONS,
+                        triggers: DEFAULT_TRIGGERS,
+                        symptoms: DEFAULT_SYMPTOMS,
+                        mohRules: DEFAULT_MOH_RULES
+                    };
+
+                    await db.transaction('rw', db.attacks, db.medications, db.medicationIntakes, db.triggers, db.symptoms, db.triggerLogs, db.mohRules, async () => {
+                        for (const key in lsKeys) {
+                            const lsKey = lsKeys[key];
+                            const item = localStorage.getItem(lsKey);
+                            let dataToStore = [];
+                            
+                            if (item) {
+                                let parsed = JSON.parse(item);
+                                if (migrationFns[key]) {
+                                    parsed = migrationFns[key](parsed);
+                                }
+                                dataToStore = parsed;
+                            } else if (defaultValues[key]) {
+                                dataToStore = defaultValues[key];
+                                // If initializing symptoms from defaults, they must be converted to objects for the DB.
+                                if (key === 'symptoms') {
+                                    dataToStore = dataToStore.map(s => ({ id: s, name: s }));
+                                }
+                            }
+                            
+                            if (dataToStore && dataToStore.length > 0) {
+                                await db[key].bulkPut(dataToStore);
+                                console.log(`Migrated ${dataToStore.length} items for ${key}`);
+                            }
+                        }
+                    });
+                    
+                    localStorage.setItem('mygraine_migration_to_idb_complete_v1', 'true');
+                    console.log("Migration complete.");
+                }
+
+                // Load all data from IndexedDB
+                const [
+                    attacksData,
+                    medicationsData,
+                    medicationIntakesData,
+                    triggersData,
+                    symptomsData,
+                    triggerLogsData,
+                    mohRulesData,
+                ] = await Promise.all([
+                    db.attacks.orderBy('startTime').reverse().toArray(),
+                    db.medications.toArray(),
+                    db.medicationIntakes.orderBy('timestamp').reverse().toArray(),
+                    db.triggers.toArray(),
+                    db.symptoms.toArray(),
+                    db.triggerLogs.orderBy('date').reverse().toArray(),
+                    db.mohRules.toArray(),
+                ]);
+                
+                setAttacks(attacksData);
+                setMedications(medicationsData.length > 0 ? medicationsData : DEFAULT_MEDICATIONS);
+                setMedicationIntakes(medicationIntakesData);
+                setTriggers(triggersData.length > 0 ? triggersData : DEFAULT_TRIGGERS);
+                // The symptoms state should always be a string array for consistency.
+                // We map the objects from the DB to strings here.
+                setSymptoms(symptomsData.length > 0 ? symptomsData.map(s => s.name) : DEFAULT_SYMPTOMS);
+                setTriggerLogs(triggerLogsData);
+                setMohRules(mohRulesData.length > 0 ? mohRulesData : DEFAULT_MOH_RULES);
+
+            } catch (error) {
+                console.error("Failed to load or migrate data:", error);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        loadData();
+    }, []);
   
   const [currentView, setCurrentView] = React.useState('home');
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
-
-  const safeTimeSort = (a, b) => {
-    try {
-      const timeA = a ? new Date(a).getTime() : 0;
-      const timeB = b ? new Date(b).getTime() : 0;
-      if (isNaN(timeA) || isNaN(timeB)) return 0;
-      return timeB - timeA;
-    } catch {
-      return 0;
-    }
-  };
-
-  const addAttack = (attack) => setAttacks(prev => [...prev, attack].sort((a,b) => safeTimeSort(a.startTime, b.startTime)));
-  const updateAttack = (updatedAttack) => setAttacks(prev => prev.map(a => a.id === updatedAttack.id ? updatedAttack : a));
-  const deleteAttack = (attackId) => setAttacks(prev => prev.filter(a => a.id !== attackId));
   
-  const addMedicationIntake = (intake) => setMedicationIntakes(prev => [...prev, intake].sort((a,b) => safeTimeSort(a.timestamp, b.timestamp)));
-  const updateMedicationIntake = (updatedIntake) => {
-    setMedicationIntakes(prev => 
-        prev.map(intake => intake.id === updatedIntake.id ? updatedIntake : intake)
-            .sort((a, b) => safeTimeSort(a.timestamp, b.timestamp))
-    );
+  const addAttack = async (attack) => {
+    await db.attacks.add(attack);
+    const allAttacks = await db.attacks.orderBy('startTime').reverse().toArray();
+    setAttacks(allAttacks);
   };
-  const deleteMedicationIntake = (intakeId) => {
-      setMedicationIntakes(prev => prev.filter(i => i.id !== intakeId));
+  const updateAttack = async (updatedAttack) => {
+    await db.attacks.put(updatedAttack);
+    const allAttacks = await db.attacks.orderBy('startTime').reverse().toArray();
+    setAttacks(allAttacks);
+  };
+  const deleteAttack = async (attackId) => {
+    await db.attacks.delete(attackId);
+    setAttacks(prev => prev.filter(a => a.id !== attackId));
+  };
+  
+  const addMedicationIntake = async (intake) => {
+    await db.medicationIntakes.add(intake);
+    const allIntakes = await db.medicationIntakes.orderBy('timestamp').reverse().toArray();
+    setMedicationIntakes(allIntakes);
+  };
+  const updateMedicationIntake = async (updatedIntake) => {
+    await db.medicationIntakes.put(updatedIntake);
+    const allIntakes = await db.medicationIntakes.orderBy('timestamp').reverse().toArray();
+    setMedicationIntakes(allIntakes);
+  };
+  const deleteMedicationIntake = async (intakeId) => {
+    await db.medicationIntakes.delete(intakeId);
+    setMedicationIntakes(prev => prev.filter(i => i.id !== intakeId));
+  };
+
+  const upsertTriggerLog = async (log) => {
+    await db.triggerLogs.put(log);
+    const allLogs = await db.triggerLogs.orderBy('date').reverse().toArray();
+    setTriggerLogs(allLogs);
+  };
+  
+  const handleSetMedications = async (newMedications) => {
+      await db.medications.clear();
+      await db.medications.bulkAdd(newMedications);
+      setMedications(newMedications);
   }
   
-  const upsertTriggerLog = (log) => {
-    setTriggerLogs(prevLogs => {
-        const newLogs = [...prevLogs];
-        const logIndex = newLogs.findIndex(l => l.date === log.date);
+  const handleSetTriggers = async (newTriggers) => {
+      await db.triggers.clear();
+      await db.triggers.bulkAdd(newTriggers);
+      setTriggers(newTriggers);
+  }
 
-        if (logIndex > -1) {
-            // Update existing log immutably
-            const existingLog = newLogs[logIndex];
-            newLogs[logIndex] = {
-                ...existingLog,
-                values: {
-                    ...existingLog.values,
-                    ...log.values
-                }
-            };
-        } else {
-            // Add new log
-            newLogs.push(log);
-        }
-
-        // Always re-sort the entire array to guarantee consistency
-        return newLogs.sort((a, b) => safeTimeSort(a.date, b.date));
-    });
-  };
-
-  const sortedAttacks = React.useMemo(() => {
-    try {
-        return [...attacks].sort((a, b) => safeTimeSort(a.startTime, b.startTime));
-    } catch (e) {
-        console.error("Failed to sort attacks:", e);
-        return attacks; // Return unsorted on error to prevent crash
-    }
-}, [attacks]);
+  const handleSetSymptoms = async (newSymptoms) => {
+      await db.symptoms.clear();
+      await db.symptoms.bulkAdd(newSymptoms.map(s => ({id: s, name: s}))); // Dexie needs objects
+      setSymptoms(newSymptoms);
+  }
+  
+  const handleSetMohRules = async (newMohRules) => {
+      await db.mohRules.clear();
+      await db.mohRules.bulkAdd(newMohRules);
+      setMohRules(newMohRules);
+  }
 
   const navItems = [
     { id: 'home', label: 'Home', icon: React.createElement(HomeIcon), view: 'home' },
@@ -142,10 +208,13 @@ const App = () => {
   ];
 
   const renderView = () => {
+    if (isLoading) {
+        return React.createElement(LoadingFallback);
+    }
     switch (currentView) {
       case 'home':
         return React.createElement(Dashboard, {
-          attacks: sortedAttacks,
+          attacks: attacks,
           triggers: triggers,
           triggerLogs: triggerLogs,
           addAttack: addAttack,
@@ -155,7 +224,7 @@ const App = () => {
           medications: medications,
           addMedicationIntake: addMedicationIntake,
           symptoms: symptoms,
-          setSymptoms: setSymptoms
+          setSymptoms: handleSetSymptoms
         });
       case 'analytics':
         return React.createElement(ErrorBoundary, { fallback: React.createElement(AnalyticsErrorFallback) },
@@ -170,37 +239,27 @@ const App = () => {
         );
       case 'log_settings':
         return React.createElement(LogAndSettings, {
-          attacks: sortedAttacks,
+          attacks: attacks,
           updateAttack: updateAttack,
           deleteAttack: deleteAttack,
           medications: medications,
-          setMedications: setMedications,
+          setMedications: handleSetMedications,
           medicationIntakes: medicationIntakes,
           addMedicationIntake: addMedicationIntake,
           updateMedicationIntake: updateMedicationIntake,
           deleteMedicationIntake: deleteMedicationIntake,
           triggers: triggers,
-          setTriggers: setTriggers,
+          setTriggers: handleSetTriggers,
           symptoms: symptoms,
-          setSymptoms: setSymptoms,
+          setSymptoms: handleSetSymptoms,
           triggerLogs: triggerLogs,
           upsertTriggerLog: upsertTriggerLog,
           mohRules: mohRules,
-          setMohRules: setMohRules,
-          appData: { attacks, medications, medicationIntakes, triggers, triggerLogs, mohRules, symptoms },
-          setAppData: (data) => {
-            setAttacks(data.attacks || []);
-            setMedications(data.medications || []);
-            setMedicationIntakes(data.medicationIntakes || []);
-            setTriggers(data.triggers || []);
-            setTriggerLogs(data.triggerLogs || []);
-            setMohRules(data.mohRules || []);
-            setSymptoms(data.symptoms || DEFAULT_SYMPTOMS);
-          }
+          setMohRules: handleSetMohRules,
         });
       default:
         return React.createElement(Dashboard, {
-          attacks: sortedAttacks,
+          attacks: attacks,
           triggers: triggers,
           triggerLogs: triggerLogs,
           addAttack: addAttack,
@@ -210,7 +269,7 @@ const App = () => {
           medications: medications,
           addMedicationIntake: addMedicationIntake,
           symptoms: symptoms,
-          setSymptoms: setSymptoms
+          setSymptoms: handleSetSymptoms
         });
     }
   };
