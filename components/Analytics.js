@@ -296,64 +296,75 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             const recentAttacks = sortedAttacks.slice(0, 50);
 
             if (recentAttacks.length === 0 || !triggers.length || !triggerLogs.length) return null;
-
-            // Determine the date range from the recent attacks
-            const oldestAttackDateString = toLocalDateString(recentAttacks[recentAttacks.length - 1].startTime);
-            if (!oldestAttackDateString) return null; // Abort if oldest date is invalid
-
-            // Filter trigger logs to match the time frame of recent attacks
-            const relevantTriggerLogs = triggerLogs.filter(log => log.date >= oldestAttackDateString);
             
-            const attackDates = new Set(recentAttacks.map(attack => toLocalDateString(attack.startTime)).filter(Boolean));
-
+            const triggerLogsByDate = new Map(triggerLogs.map(log => [log.date, log.values]));
+            
             const triggerStats = {};
             triggers.forEach(t => {
-                triggerStats[t.id] = { loggedDays: 0, attackDays: 0 };
+                triggerStats[t.id] = { name: t.name, associatedAttacks: 0 };
             });
 
-            relevantTriggerLogs.forEach(log => {
-                const hadAttack = attackDates.has(log.date);
+            recentAttacks.forEach(attack => {
+                const attackDateString = toLocalDateString(attack.startTime);
+                if (!attackDateString) return;
                 
-                Object.keys(log.values).forEach(triggerId => {
-                    if (log.values[triggerId] && Object.prototype.hasOwnProperty.call(triggerStats, triggerId)) {
-                        triggerStats[triggerId].loggedDays++;
-                        if(hadAttack) {
-                             triggerStats[triggerId].attackDays++;
-                        }
+                const dayBefore = new Date(attack.startTime);
+                dayBefore.setDate(dayBefore.getDate() - 1);
+                const dayBeforeString = toLocalDateString(dayBefore);
+
+                const triggersOnAttackDay = triggerLogsByDate.get(attackDateString) || {};
+                const triggersOnDayBefore = triggerLogsByDate.get(dayBeforeString) || {};
+                
+                const associatedTriggers = new Set();
+                
+                Object.keys(triggersOnAttackDay).forEach(triggerId => {
+                    if (triggersOnAttackDay[triggerId]) {
+                        associatedTriggers.add(triggerId);
+                    }
+                });
+
+                Object.keys(triggersOnDayBefore).forEach(triggerId => {
+                    if (triggersOnDayBefore[triggerId]) {
+                        associatedTriggers.add(triggerId);
+                    }
+                });
+                
+                associatedTriggers.forEach(triggerId => {
+                    if (triggerStats[triggerId]) {
+                        triggerStats[triggerId].associatedAttacks++;
                     }
                 });
             });
-            
-            const correlationAnalysis = triggers
-                .map(trigger => {
-                    const stats = triggerStats[trigger.id];
-                    if (!stats || stats.loggedDays === 0) return null;
 
+            const totalAttacks = recentAttacks.length;
+
+            const correlationAnalysis = Object.values(triggerStats)
+                .map(stats => {
+                    if (totalAttacks === 0) return null;
                     return {
-                        name: trigger.name,
-                        percentage: (stats.attackDays / stats.loggedDays) * 100,
-                        attackDays: stats.attackDays,
-                        loggedDays: stats.loggedDays,
+                        name: stats.name,
+                        percentage: (stats.associatedAttacks / totalAttacks) * 100,
+                        associatedAttacks: stats.associatedAttacks,
                     };
                 })
-                .filter((item) => item !== null)
+                .filter(item => item && item.associatedAttacks > 0) // Only show triggers that have correlated at least once
                 .sort((a, b) => b.percentage - a.percentage);
 
             if (correlationAnalysis.length === 0) return null;
 
             const labels = correlationAnalysis.map(item => item.name);
             const data = correlationAnalysis.map(item => item.percentage);
-            const meta = correlationAnalysis.map(item => ({ attackDays: item.attackDays, loggedDays: item.loggedDays }));
+            const meta = correlationAnalysis.map(item => ({ associatedAttacks: item.associatedAttacks, totalAttacks }));
 
             return {
                 labels,
                 datasets: [{
-                    label: '% of Trigger Days with an Attack',
+                    label: '% of Attacks Preceded by Trigger',
                     data: data,
                     backgroundColor: 'rgba(245, 124, 0, 0.6)',
                     borderColor: 'rgba(245, 124, 0, 1)',
                     borderWidth: 1,
-                    meta: meta // Custom data for tooltips
+                    meta: meta
                 }],
             };
         } catch (error) {
@@ -369,17 +380,17 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             ...commonChartOptions.plugins,
             title: { display: false },
             legend: { display: false },
-            tooltip: { // New tooltip configuration
+            tooltip: { 
                 ...commonChartOptions.plugins?.tooltip,
                 callbacks: {
                     label: function(context) {
                         const percentage = context.raw;
                         const metaData = (context.dataset).meta?.[context.dataIndex];
                         if (metaData) {
-                            const { attackDays, loggedDays } = metaData;
-                            return `Attack on ${attackDays} of ${loggedDays} days (${percentage.toFixed(1)}%)`;
+                            const { associatedAttacks, totalAttacks } = metaData;
+                            return `${associatedAttacks} of ${totalAttacks} attacks were preceded by this trigger (${percentage.toFixed(1)}%)`;
                         }
-                        return `Likelihood: ${percentage.toFixed(1)}%`;
+                        return `Associated with ${percentage.toFixed(1)}% of attacks`;
                     }
                 }
             }
@@ -388,7 +399,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             x: {
                 ...commonChartOptions.scales?.x,
                 type: 'linear',
-                title: { display: true, text: 'Migraine Likelihood (%) When Trigger is Present', color: '#d7ccc8'},
+                title: { display: true, text: 'Trigger Presence with Migraines (%)', color: '#d7ccc8'},
                 ticks: {
                     ...commonChartOptions.scales?.x?.ticks,
                     callback: (value) => value + "%"
@@ -622,7 +633,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 ),
                 React.createElement(Card, { title: "Trigger Impact Analysis" },
                     React.createElement('p', { className: "text-sm text-dark-text-secondary mb-4 -mt-2" },
-                        "This chart shows how likely a migraine attack was on days you logged a specific trigger, based on data from your last 50 attacks. A higher percentage suggests a stronger correlation."
+                        "This chart shows how often a trigger was logged on the day of, or the day before, a migraine attack. It's based on your last 50 attacks. A higher percentage suggests a stronger correlation."
                     ),
                     React.createElement('div', { className: "h-96" },
                        triggerCorrelationData && triggerCorrelationData.labels.length > 0 ? (
