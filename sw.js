@@ -1,5 +1,5 @@
 // Increment the cache version to trigger the 'activate' event and clear old caches.
-const CACHE_NAME = 'migraine-tracker-v3';
+const CACHE_NAME = 'migraine-tracker-v4';
 const urlsToCache = [
   '/',
   '/index.html',
