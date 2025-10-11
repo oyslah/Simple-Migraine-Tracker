@@ -367,9 +367,9 @@ const MedicationManager = ({ medications, setMedications, medicationIntakes, upd
 
     const handleSaveMedication = (med) => {
         if (med.id) { // Editing
-            setMedications(prev => prev.map(m => m.id === med.id ? med : m));
+            setMedications(medications.map(m => m.id === med.id ? med : m));
         } else { // Adding
-            setMedications(prev => [...prev, { ...med, id: `med-${Date.now()}` }]);
+            setMedications([...medications, { ...med, id: `med-${Date.now()}` }]);
         }
         setIsMedModalOpen(false);
         setEditingMed(null);
@@ -377,7 +377,7 @@ const MedicationManager = ({ medications, setMedications, medicationIntakes, upd
     
     const handleDeleteMedication = (medId) => {
         if (window.confirm("Are you sure you want to delete this medication? This cannot be undone.")) {
-            setMedications(prev => prev.filter(m => m.id !== medId));
+            setMedications(medications.filter(m => m.id !== medId));
         }
     }
 
@@ -485,13 +485,13 @@ const TriggerManager = ({ triggers, setTriggers }) => {
                 id: `trigger-${Date.now()}-${newTriggerName.toLowerCase().replace(/\s/g, '-')}`,
                 name: newTriggerName,
             };
-            setTriggers(prev => [...prev, newTrigger]);
+            setTriggers([...triggers, newTrigger]);
             setNewTriggerName('');
         }
     };
     
     const handleDeleteTrigger = (triggerId) => {
-        setTriggers(prev => prev.filter(t => t.id !== triggerId));
+        setTriggers(triggers.filter(t => t.id !== triggerId));
     };
 
     return React.createElement(Card, { title: "Manage Triggers" },
