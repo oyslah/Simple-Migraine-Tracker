@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import { MedicationType } from './types.js';
 import { DEFAULT_TRIGGERS, DEFAULT_MEDICATIONS, DEFAULT_MOH_RULES, DEFAULT_SYMPTOMS } from './constants.js';
-import { MenuIcon, XIcon, ChartBarIcon, CogIcon, Card, HomeIcon } from './components/ui.js';
+import { MenuIcon, XIcon, ChartBarIcon, CogIcon, Card, HomeIcon, Button } from './components/ui.js';
 import { migrateAttacks, migrateTriggerLogs, migrateMedications, migrateMedicationIntakes, migrateTriggers, migrateMohRules, migrateSymptoms } from './services/dataMigration.js';
 import ErrorBoundary from './components/ErrorBoundary.js';
 import { db } from './services/db.js';
@@ -24,6 +24,29 @@ const AnalyticsErrorFallback = () => (
     )
 );
 
+const InstallBanner = ({ onInstall, onDismiss }) => {
+    return React.createElement('div', {
+        'aria-live': 'polite',
+        className: "fixed bottom-0 left-0 right-0 bg-dark-bg-secondary p-4 border-t border-dark-border shadow-[0_-2px_10px_rgba(0,0,0,0.2)] z-50"
+    },
+    React.createElement('div', {
+            className: "max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4"
+        },
+        React.createElement('div', { className: "text-center sm:text-left" },
+            React.createElement('h4', { className: "font-bold text-dark-text-primary" }, "Install Migraine Tracker"),
+            React.createElement('p', { className: "text-sm text-dark-text-secondary" }, "Add this app to your home screen for quick access and a reliable offline experience.")
+        ),
+        React.createElement('div', {
+                className: "flex gap-3 flex-shrink-0"
+            },
+            React.createElement(Button, { variant: "secondary", onClick: onDismiss }, "Not Now"),
+            React.createElement(Button, { variant: "primary", onClick: onInstall }, "Install")
+        )
+      )
+    );
+};
+
+
 const App = () => {
     const [isLoading, setIsLoading] = React.useState(true);
     const [attacks, setAttacks] = React.useState([]);
@@ -33,10 +56,24 @@ const App = () => {
     const [symptoms, setSymptoms] = React.useState([]);
     const [triggerLogs, setTriggerLogs] = React.useState([]);
     const [mohRules, setMohRules] = React.useState([]);
+    const [installPromptEvent, setInstallPromptEvent] = React.useState(null);
+    const [showInstallBanner, setShowInstallBanner] = React.useState(false);
+
 
     React.useEffect(() => {
-        const loadData = async () => {
+        const initializeApp = async () => {
             try {
+                // Request persistent storage to protect data from auto-clearing
+                if (navigator.storage && navigator.storage.persist) {
+                    const isPersisted = await navigator.storage.persisted();
+                    if (!isPersisted) {
+                        const wasPersisted = await navigator.storage.persist();
+                        console.log(`Persistent storage request status: ${wasPersisted ? 'Granted' : 'Denied'}`);
+                    } else {
+                        console.log('Storage is already persistent.');
+                    }
+                }
+                
                 const migrationNeeded = !localStorage.getItem('mygraine_migration_to_idb_complete_v1');
 
                 if (migrationNeeded) {
@@ -135,11 +172,41 @@ const App = () => {
             }
         };
 
-        loadData();
+        initializeApp();
+    }, []);
+
+    React.useEffect(() => {
+        const handleBeforeInstallPrompt = (event) => {
+            event.preventDefault();
+            setInstallPromptEvent(event);
+            setShowInstallBanner(true);
+            console.log('`beforeinstallprompt` event fired and stashed.');
+        };
+
+        window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+
+        return () => {
+            window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+        };
     }, []);
   
   const [currentView, setCurrentView] = React.useState('home');
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+
+  const handleInstallClick = async () => {
+    if (!installPromptEvent) {
+        return;
+    }
+    installPromptEvent.prompt();
+    const { outcome } = await installPromptEvent.userChoice;
+    console.log(`User response to the install prompt: ${outcome}`);
+    setInstallPromptEvent(null);
+    setShowInstallBanner(false);
+  };
+
+  const handleDismissInstall = () => {
+      setShowInstallBanner(false);
+  };
   
   const addAttack = async (attack) => {
     await db.attacks.add(attack);
@@ -281,46 +348,49 @@ const App = () => {
   );
 
   return (
-    React.createElement('div', { className: "min-h-screen bg-dark-bg text-dark-text-primary flex" },
-      React.createElement('aside', { className: `bg-dark-bg-secondary w-64 absolute inset-y-0 left-0 transform ${isMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:translate-x-0 transition-transform duration-200 ease-in-out z-30` },
-        React.createElement('div', { className: "p-5 flex items-center justify-between" },
-          React.createElement('h1', { className: "text-2xl font-bold text-dark-primary" }, "Migraine Tracker"),
-          React.createElement('button', { onClick: () => setIsMenuOpen(false), className: "md:hidden text-dark-text-secondary" },
-            React.createElement(XIcon)
-          )
-        ),
-        React.createElement('nav', { className: "mt-8" },
-          navItems.map(item => (
-            React.createElement('button',
-              {
-                key: item.id,
-                onClick: () => {
-                  setCurrentView(item.view);
-                  setIsMenuOpen(false);
-                },
-                className: `w-full flex items-center px-6 py-3 text-left transition-colors duration-200 ${currentView === item.view ? 'bg-dark-bg text-dark-primary' : 'hover:bg-dark-bg text-dark-text-secondary'}`
-              },
-              React.createElement('span', { className: "w-6 h-6" }, item.icon),
-              React.createElement('span', { className: "mx-4 font-medium" }, item.label)
+    React.createElement(React.Fragment, null,
+        React.createElement('div', { className: "min-h-screen bg-dark-bg text-dark-text-primary flex" },
+        React.createElement('aside', { className: `bg-dark-bg-secondary w-64 absolute inset-y-0 left-0 transform ${isMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:translate-x-0 transition-transform duration-200 ease-in-out z-30` },
+            React.createElement('div', { className: "p-5 flex items-center justify-between" },
+            React.createElement('h1', { className: "text-2xl font-bold text-dark-primary" }, "Migraine Tracker"),
+            React.createElement('button', { onClick: () => setIsMenuOpen(false), className: "md:hidden text-dark-text-secondary" },
+                React.createElement(XIcon)
             )
-          ))
-        )
-      ),
-
-      React.createElement('main', { className: "flex-1 flex flex-col" },
-        React.createElement('header', { className: "bg-dark-bg-secondary p-4 flex items-center justify-between md:hidden" },
-          React.createElement('button', { onClick: () => setIsMenuOpen(true) },
-            React.createElement(MenuIcon)
-          ),
-          React.createElement('h1', { className: "text-lg font-bold text-dark-primary" }, "Migraine Tracker"),
-          React.createElement('div', null)
+            ),
+            React.createElement('nav', { className: "mt-8" },
+            navItems.map(item => (
+                React.createElement('button',
+                {
+                    key: item.id,
+                    onClick: () => {
+                    setCurrentView(item.view);
+                    setIsMenuOpen(false);
+                    },
+                    className: `w-full flex items-center px-6 py-3 text-left transition-colors duration-200 ${currentView === item.view ? 'bg-dark-bg text-dark-primary' : 'hover:bg-dark-bg text-dark-text-secondary'}`
+                },
+                React.createElement('span', { className: "w-6 h-6" }, item.icon),
+                React.createElement('span', { className: "mx-4 font-medium" }, item.label)
+                )
+            ))
+            )
         ),
-        React.createElement('div', { className: "flex-1 p-4 md:p-8 overflow-y-auto" },
-          React.createElement(Suspense, { fallback: React.createElement(LoadingFallback) },
-            renderView()
-          )
+
+        React.createElement('main', { className: "flex-1 flex flex-col" },
+            React.createElement('header', { className: "bg-dark-bg-secondary p-4 flex items-center justify-between md:hidden" },
+            React.createElement('button', { onClick: () => setIsMenuOpen(true) },
+                React.createElement(MenuIcon)
+            ),
+            React.createElement('h1', { className: "text-lg font-bold text-dark-primary" }, "Migraine Tracker"),
+            React.createElement('div', null)
+            ),
+            React.createElement('div', { className: "flex-1 p-4 md:p-8 overflow-y-auto" },
+            React.createElement(Suspense, { fallback: React.createElement(LoadingFallback) },
+                renderView()
+            )
+            )
         )
-      )
+        ),
+        showInstallBanner && React.createElement(InstallBanner, { onInstall: handleInstallClick, onDismiss: handleDismissInstall })
     )
   );
 };
