@@ -1,11 +1,10 @@
 // Increment the cache version to trigger the 'activate' event and clear old caches.
-const CACHE_NAME = 'migraine-tracker-v6';
+const CACHE_NAME = 'migraine-tracker-v7';
 const urlsToCache = [
   '/',
   '/index.html',
   '/manifest.json', // Added manifest
-  '/icon-192x192.png', // Added icon for PWA
-  '/icon-512x512.png', // Added icon for PWA
+  '/icon.svg', // Added SVG icon for PWA
   '/index.js',
   '/App.js',
   '/types.js',

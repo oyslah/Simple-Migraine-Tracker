@@ -1,0 +1,28 @@
+<svg width="512" height="512" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#4A3F3A;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#332A25;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Rounded square background -->
+  <rect width="100" height="100" rx="20" fill="url(#bg-grad)" />
+  
+  <!-- Head Silhouette -->
+  <path 
+    fill="#F5F5F5" 
+    d="M62.5,25C58,22.5,50,20,50,20s-10,3.125-15,6.25c-5,3.125-7.5,10-7.5,15s0,12.5,2.5,17.5s5,7.5,5,10 s-2.5,7.5-2.5,7.5s5,2.5,10,2.5s12.5-2.5,17.5-5s5-7.5,5-12.5s-2.5-12.5-2.5-17.5S67.5,28.125,62.5,25z" 
+    transform="translate(1, -2)"
+  />
+
+  <!-- Crack/Pain Graphic -->
+  <path 
+    d="M 50 35 L 45 45 L 52 48 L 47 58 L 55 62" 
+    stroke="#D97856" 
+    stroke-width="3" 
+    stroke-linecap="round" 
+    stroke-linejoin="round" 
+    fill="none"
+  />
+</svg>
