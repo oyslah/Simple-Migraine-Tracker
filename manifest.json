@@ -4,8 +4,8 @@
   "description": "A privacy-first application to track migraine attacks, medications, and triggers. It uses data visualization to help users discover patterns and correlations, with all data stored locally on your device.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#061c17",
-  "theme_color": "#0C3B2E",
+  "background_color": "#332A25",
+  "theme_color": "#4A3F3A",
   "icons": [
     {
       "src": "icon-192x192.png",

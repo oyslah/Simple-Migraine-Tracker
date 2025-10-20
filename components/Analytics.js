@@ -11,40 +11,40 @@ const commonChartOptions = {
         legend: {
             position: 'top',
             labels: {
-                color: '#f5e6d3',
+                color: '#F5F5F5',
             },
         },
         tooltip: {
-            backgroundColor: 'rgba(93, 64, 55, 0.9)',
-            titleColor: '#f5e6d3',
-            bodyColor: '#f5e6d3',
-            borderColor: '#795548',
+            backgroundColor: 'rgba(51, 42, 37, 0.9)',
+            titleColor: '#F5F5F5',
+            bodyColor: '#F5F5F5',
+            borderColor: '#635752',
             borderWidth: 1,
         },
     },
     scales: {
         x: {
             ticks: {
-                color: '#d7ccc8',
+                color: '#B0A6A1',
                 maxRotation: 0,
                 autoSkip: true,
             },
             grid: {
-                color: 'rgba(245, 230, 211, 0.1)',
+                color: 'rgba(99, 87, 82, 0.2)',
             },
              border: {
-                color: 'rgba(245, 230, 211, 0.2)',
+                color: 'rgba(99, 87, 82, 0.4)',
             },
         },
         y: {
             ticks: {
-                color: '#d7ccc8',
+                color: '#B0A6A1',
             },
             grid: {
-                color: 'rgba(245, 230, 211, 0.1)',
+                color: 'rgba(99, 87, 82, 0.2)',
             },
              border: {
-                color: 'rgba(245, 230, 211, 0.2)',
+                color: 'rgba(99, 87, 82, 0.4)',
             },
         },
     },
@@ -165,8 +165,8 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 datasets: [{
                     label: 'Days with Migraine',
                     data: data,
-                    backgroundColor: 'rgba(129, 199, 132, 0.6)',
-                    borderColor: 'rgba(129, 199, 132, 1)',
+                    backgroundColor: 'rgba(141, 179, 139, 0.6)',
+                    borderColor: 'rgba(141, 179, 139, 1)',
                     borderWidth: 1,
                 }],
             };
@@ -183,7 +183,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             y: {
                 ...commonChartOptions.scales?.y,
                 type: 'linear',
-                title: { display: true, text: 'Number of Days', color: '#d7ccc8' },
+                title: { display: true, text: 'Number of Days', color: '#B0A6A1' },
                 beginAtZero: true,
                 ticks: {
                     ...commonChartOptions.scales?.y?.ticks,
@@ -249,16 +249,16 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                     {
                         label: 'Number of Attacks',
                         data: counts,
-                        borderColor: '#a1662f',
-                        backgroundColor: 'rgba(161, 102, 47, 0.5)',
+                        borderColor: '#8C7A72',
+                        backgroundColor: 'rgba(140, 122, 114, 0.5)',
                         yAxisID: 'y',
                         tension: 0.1
                     },
                     {
                         label: 'Average Severity',
                         data: avgSeverities,
-                        borderColor: '#ffb74d',
-                        backgroundColor: 'rgba(255, 183, 77, 0.5)',
+                        borderColor: '#D9A056',
+                        backgroundColor: 'rgba(217, 160, 86, 0.5)',
                         yAxisID: 'y1',
                         tension: 0.1,
                         spanGaps: false,
@@ -280,7 +280,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 type: 'linear',
                 display: true,
                 position: 'left',
-                title: { display: true, text: 'Number of Attacks', color: '#d7ccc8'},
+                title: { display: true, text: 'Number of Attacks', color: '#B0A6A1'},
                 beginAtZero: true,
             },
             y1: {
@@ -290,7 +290,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 position: 'right',
                 min: 0,
                 max: 10,
-                title: { display: true, text: 'Avg Severity (0-10)', color: '#d7ccc8'},
+                title: { display: true, text: 'Avg Severity (0-10)', color: '#B0A6A1'},
                 grid: { drawOnChartArea: false },
             },
         }
@@ -364,8 +364,8 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 datasets: [{
                     label: 'Migraine Chance on Trigger Day (%)',
                     data: data,
-                    backgroundColor: 'rgba(245, 124, 0, 0.6)',
-                    borderColor: 'rgba(245, 124, 0, 1)',
+                    backgroundColor: 'rgba(217, 120, 86, 0.6)',
+                    borderColor: 'rgba(217, 120, 86, 1)',
                     borderWidth: 1,
                     meta: meta,
                 }],
@@ -402,7 +402,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             x: {
                 ...commonChartOptions.scales?.x,
                 type: 'linear',
-                title: { display: true, text: 'Migraine Probability on Trigger Days (%)', color: '#d7ccc8'},
+                title: { display: true, text: 'Migraine Probability on Trigger Days (%)', color: '#B0A6A1'},
                 ticks: {
                     ...commonChartOptions.scales?.x?.ticks,
                     callback: (value) => value + "%"
@@ -456,8 +456,8 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 datasets: [{
                     label: 'Symptom Occurrences',
                     data,
-                    backgroundColor: 'rgba(229, 115, 115, 0.6)',
-                    borderColor: 'rgba(229, 115, 115, 1)',
+                    backgroundColor: 'rgba(217, 86, 99, 0.6)',
+                    borderColor: 'rgba(217, 86, 99, 1)',
                     borderWidth: 1,
                 }],
             };
@@ -479,7 +479,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             x: {
                 ...commonChartOptions.scales?.x,
                 type: 'linear',
-                title: { display: true, text: 'Number of Occurrences', color: '#d7ccc8'},
+                title: { display: true, text: 'Number of Occurrences', color: '#B0A6A1'},
                 beginAtZero: true,
                 ticks: {
                     ...commonChartOptions.scales?.x?.ticks,
