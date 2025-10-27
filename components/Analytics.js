@@ -1,6 +1,7 @@
+
 import * as React from 'react';
 import { MedicationType } from '../types.js';
-import { Card, Chip } from './ui.js';
+import { Card, Chip, Label, Input } from './ui.js';
 import { toLocalDateString } from '../services/utils.js';
 import ChartComponent from './Chart.js';
 
@@ -71,35 +72,66 @@ const getMonthRange = (startDate, endDate) => {
     return months;
 };
 
-const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerLogs, mohRules }) => {
+const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerLogs, mohRules, disabilityLogs }) => {
     const [timeRange, setTimeRange] = React.useState('12m');
+    const [customStartDate, setCustomStartDate] = React.useState('');
+    const [customEndDate, setCustomEndDate] = React.useState('');
+
+    const handleTimeRangeChange = (newRange) => {
+        setTimeRange(newRange);
+        if (newRange === 'custom' && !customStartDate && !customEndDate) {
+            const endDate = new Date();
+            const startDate = new Date();
+            startDate.setMonth(startDate.getMonth() - 1);
+            setCustomStartDate(toLocalDateString(startDate));
+            setCustomEndDate(toLocalDateString(endDate));
+        }
+    };
+
+    const getCutoffDate = React.useCallback(() => {
+        if (timeRange === 'all' || timeRange === 'custom') return null;
+        let months;
+        switch(timeRange) {
+            case '3m': months = 3; break;
+            case '6m': months = 6; break;
+            case '12m': months = 12; break;
+            default: return null;
+        }
+        const cutoff = new Date();
+        cutoff.setMonth(cutoff.getMonth() - months);
+        cutoff.setDate(1);
+        cutoff.setHours(0, 0, 0, 0);
+        return cutoff;
+    }, [timeRange]);
 
     const filteredAttacks = React.useMemo(() => {
-        if (timeRange === 'all') {
-            return attacks;
+        if (timeRange === 'custom') {
+            if (!customStartDate || !customEndDate) return [];
+            const [startYear, startMonth, startDay] = customStartDate.split('-').map(Number);
+            const start = new Date(startYear, startMonth - 1, startDay);
+            const [endYear, endMonth, endDay] = customEndDate.split('-').map(Number);
+            const end = new Date(endYear, endMonth - 1, endDay);
+            end.setHours(23, 59, 59, 999);
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) return [];
+            return attacks.filter(attack => {
+                const attackDate = new Date(attack.startTime);
+                return !isNaN(attackDate.getTime()) && attackDate >= start && attackDate <= end;
+            });
         }
-        const months = timeRange === '12m' ? 12 : 24;
-        const cutoffDate = new Date();
-        cutoffDate.setMonth(cutoffDate.getMonth() - months);
-        cutoffDate.setDate(1); // Start from the beginning of the month
-        cutoffDate.setHours(0, 0, 0, 0);
-
+        const cutoffDate = getCutoffDate();
+        if (!cutoffDate) return attacks;
         return attacks.filter(attack => new Date(attack.startTime) >= cutoffDate);
-    }, [attacks, timeRange]);
+    }, [attacks, getCutoffDate, timeRange, customStartDate, customEndDate]);
     
     const filteredTriggerLogs = React.useMemo(() => {
-        if (timeRange === 'all') {
-            return triggerLogs;
+        if (timeRange === 'custom') {
+            if (!customStartDate || !customEndDate) return [];
+            return triggerLogs.filter(log => log.date && log.date >= customStartDate && log.date <= customEndDate);
         }
-        const months = timeRange === '12m' ? 12 : 24;
-        const cutoffDate = new Date();
-        cutoffDate.setMonth(cutoffDate.getMonth() - months);
-        cutoffDate.setDate(1); // Start from the beginning of the month
-        cutoffDate.setHours(0, 0, 0, 0);
-
+        const cutoffDate = getCutoffDate();
+        if (!cutoffDate) return triggerLogs;
         return triggerLogs.filter(log => {
             try {
-                // log.date is 'YYYY-MM-DD'. Creating date from parts ensures it's interpreted in local timezone.
                 const [year, month, day] = log.date.split('-').map(Number);
                 const logDate = new Date(year, month - 1, day);
                 return logDate >= cutoffDate;
@@ -107,7 +139,44 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 return false;
             }
         });
-    }, [triggerLogs, timeRange]);
+    }, [triggerLogs, getCutoffDate, timeRange, customStartDate, customEndDate]);
+
+    const filteredDisabilityLogs = React.useMemo(() => {
+        if (timeRange === 'custom') {
+            if (!customStartDate || !customEndDate) return [];
+            return disabilityLogs.filter(log => log.date && log.date >= customStartDate && log.date <= customEndDate);
+        }
+        const cutoffDate = getCutoffDate();
+        if (!cutoffDate) return disabilityLogs;
+        return disabilityLogs.filter(log => {
+             try {
+                const [year, month, day] = log.date.split('-').map(Number);
+                const logDate = new Date(year, month - 1, day);
+                return logDate >= cutoffDate;
+            } catch {
+                return false;
+            }
+        });
+    }, [disabilityLogs, getCutoffDate, timeRange, customStartDate, customEndDate]);
+
+    const filteredMedicationIntakes = React.useMemo(() => {
+        if (timeRange === 'custom') {
+            if (!customStartDate || !customEndDate) return [];
+            const [startYear, startMonth, startDay] = customStartDate.split('-').map(Number);
+            const start = new Date(startYear, startMonth - 1, startDay);
+            const [endYear, endMonth, endDay] = customEndDate.split('-').map(Number);
+            const end = new Date(endYear, endMonth - 1, endDay);
+            end.setHours(23, 59, 59, 999);
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) return [];
+            return medicationIntakes.filter(intake => {
+                const intakeDate = new Date(intake.timestamp);
+                return !isNaN(intakeDate.getTime()) && intakeDate >= start && intakeDate <= end;
+            });
+        }
+        const cutoffDate = getCutoffDate();
+        if (!cutoffDate) return medicationIntakes;
+        return medicationIntakes.filter(intake => new Date(intake.timestamp) >= cutoffDate);
+    }, [medicationIntakes, getCutoffDate, timeRange, customStartDate, customEndDate]);
 
     // Memoized calculation for Migraine Days Per Month
     const migraineDaysData = React.useMemo(() => {
@@ -416,31 +485,17 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
     // Memoized calculation for Symptom Frequency
     const symptomFrequencyData = React.useMemo(() => {
         try {
-            if (!attacks || attacks.length === 0) return null;
-
-            // Sort attacks to get the most recent ones first, handling potential invalid dates.
-            const sortedAttacks = [...attacks].sort((a, b) => {
-                const timeA = new Date(a.startTime);
-                const timeB = new Date(b.startTime);
-                
-                const isValidA = !isNaN(timeA.getTime());
-                const isValidB = !isNaN(timeB.getTime());
-
-                if (isValidA && !isValidB) return -1;
-                if (!isValidA && isValidB) return 1;
-                if (!isValidA && !isValidB) return 0;
-
-                return timeB.getTime() - timeA.getTime();
-            });
-
-            // Use the last 50 attacks to keep the data relevant.
-            const recentAttacks = sortedAttacks.slice(0, 50);
+            // Use filteredAttacks which is already time-range filtered.
+            if (!filteredAttacks || filteredAttacks.length === 0) return null;
 
             const symptomCounts = {};
-            recentAttacks.forEach(attack => {
-                attack.symptoms.forEach(symptom => {
-                    symptomCounts[symptom] = (symptomCounts[symptom] || 0) + 1;
-                });
+            filteredAttacks.forEach(attack => {
+                // It's good practice to check if attack.symptoms exists and is an array
+                if (Array.isArray(attack.symptoms)) {
+                    attack.symptoms.forEach(symptom => {
+                        symptomCounts[symptom] = (symptomCounts[symptom] || 0) + 1;
+                    });
+                }
             });
 
             if (Object.keys(symptomCounts).length === 0) return null;
@@ -465,7 +520,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             console.error("Error calculating symptom frequency data:", error);
             return null;
         }
-    }, [attacks]);
+    }, [filteredAttacks]);
 
     const symptomFrequencyOptions = {
         ...commonChartOptions,
@@ -575,11 +630,283 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
             return []; // Return empty array on error
         }
     }, [medicationIntakes, medications, mohRules]);
+
+     const disabilityScoreData = React.useMemo(() => {
+        try {
+            if (!filteredDisabilityLogs || filteredDisabilityLogs.length === 0) return null;
+            
+            const logsByMonth = {};
+            const validDates = [];
+
+            filteredDisabilityLogs.forEach(log => {
+                const date = new Date(log.date);
+                if (isNaN(date.getTime())) return;
+                validDates.push(date);
+                const monthKey = log.date.substring(0, 7);
+                if (!logsByMonth[monthKey]) {
+                    logsByMonth[monthKey] = { sum: 0, count: 0 };
+                }
+                logsByMonth[monthKey].sum += log.score;
+                logsByMonth[monthKey].count++;
+            });
+            
+            if (validDates.length === 0) return null;
+            
+            validDates.sort((a,b) => a - b);
+            const firstDate = validDates[0];
+            const lastDate = validDates[validDates.length - 1];
+            const fullMonthRange = getMonthRange(firstDate, lastDate);
+
+            const labels = fullMonthRange.map(month => {
+                const [year, monthNum] = month.split('-');
+                return new Date(parseInt(year), parseInt(monthNum) - 1, 1).toLocaleString('default', { month: 'short', year: '2-digit' });
+            });
+            const data = fullMonthRange.map(month => {
+                const monthData = logsByMonth[month];
+                return monthData ? monthData.sum / monthData.count : 0;
+            });
+
+            return {
+                labels,
+                datasets: [{
+                    label: 'Avg. Disability Score',
+                    data: data,
+                    borderColor: '#D95663',
+                    backgroundColor: 'rgba(217, 86, 99, 0.5)',
+                    tension: 0.1
+                }]
+            };
+        } catch (error) {
+            console.error("Error calculating disability score data:", error);
+            return null;
+        }
+    }, [filteredDisabilityLogs]);
+
+    const disabilityScoreOptions = {
+        ...commonChartOptions,
+        scales: {
+            ...commonChartOptions.scales,
+            y: {
+                ...commonChartOptions.scales?.y,
+                title: { display: true, text: 'Avg. Score (0-3)', color: '#B0A6A1' },
+                min: 0,
+                max: 3,
+            }
+        },
+        plugins: { ...commonChartOptions.plugins, legend: { display: false } }
+    };
+
+    const medEffectivenessData = React.useMemo(() => {
+        try {
+            const relevantIntakes = filteredMedicationIntakes.filter(i => i.effectiveness);
+            if (relevantIntakes.length === 0) return null;
+
+            const stats = {};
+            relevantIntakes.forEach(intake => {
+                const medId = intake.medicationId;
+                if (!stats[medId]) {
+                    stats[medId] = { total: 0, effective: 0, partially_effective: 0, not_effective: 0 };
+                }
+                stats[medId].total++;
+                if (intake.effectiveness === 'effective') stats[medId].effective++;
+                else if (intake.effectiveness === 'partially_effective') stats[medId].partially_effective++;
+                else if (intake.effectiveness === 'not_effective') stats[medId].not_effective++;
+            });
+            
+            const medMap = new Map(medications.map(m => [m.id, m.name]));
+            
+            const dataForChart = Object.entries(stats)
+                .map(([medId, data]) => ({
+                    medId,
+                    name: medMap.get(medId) || 'Unknown',
+                    ...data
+                }))
+                .sort((a, b) => {
+                     // Sort by highest percentage of 'effective' doses
+                    const effectivenessA = a.total > 0 ? a.effective / a.total : 0;
+                    const effectivenessB = b.total > 0 ? b.effective / b.total : 0;
+                    return effectivenessB - effectivenessA;
+                });
+
+            if (dataForChart.length === 0) return null;
+
+            const labels = dataForChart.map(d => d.name);
+
+            return {
+                labels,
+                datasets: [
+                    {
+                        label: 'Effective',
+                        data: dataForChart.map(d => d.total > 0 ? (d.effective / d.total) * 100 : 0),
+                        backgroundColor: '#8DB38B', // dark-success
+                        meta: dataForChart,
+                    },
+                    {
+                        label: 'Partially Effective',
+                        data: dataForChart.map(d => d.total > 0 ? (d.partially_effective / d.total) * 100 : 0),
+                        backgroundColor: '#D9A056', // dark-warning
+                        meta: dataForChart,
+                    },
+                    {
+                        label: 'Not Effective',
+                        data: dataForChart.map(d => d.total > 0 ? (d.not_effective / d.total) * 100 : 0),
+                        backgroundColor: '#D95663', // dark-danger
+                        meta: dataForChart,
+                    },
+                ]
+            };
+        } catch (error) {
+            console.error("Error calculating medication effectiveness:", error);
+            return null;
+        }
+    }, [filteredMedicationIntakes, medications]);
+
+    const medEffectivenessOptions = {
+        ...commonChartOptions,
+        indexAxis: 'y',
+        plugins: {
+            ...commonChartOptions.plugins,
+            legend: { display: true },
+             tooltip: {
+                ...commonChartOptions.plugins.tooltip,
+                callbacks: {
+                    label: function(context) {
+                        const effectivenessLevel = context.dataset.label;
+                        const percentage = context.raw;
+                        
+                        const allMeta = context.dataset.meta;
+                        if (!allMeta || !allMeta[context.dataIndex]) return `${effectivenessLevel}: ${percentage.toFixed(1)}%`;
+                        
+                        const itemMeta = allMeta[context.dataIndex];
+                        const levelKey = effectivenessLevel.toLowerCase().replace(/ /g, '_');
+                        const count = itemMeta[levelKey] || 0;
+                        const total = itemMeta.total;
+
+                        return `${effectivenessLevel}: ${percentage.toFixed(1)}% (${count}/${total} doses)`;
+                    }
+                }
+            }
+        },
+        scales: { 
+            ...commonChartOptions.scales, 
+            x: { 
+                ...commonChartOptions.scales.x, 
+                max: 100, 
+                stacked: true,
+                title: { display: true, text: 'Effectiveness Breakdown (%)', color: '#B0A6A1' } 
+            },
+            y: {
+                ...commonChartOptions.scales.y,
+                stacked: true,
+            }
+        }
+    };
+
+    const weeklyCycleData = React.useMemo(() => {
+        try {
+            if (filteredAttacks.length === 0) return null;
+            const dayCounts = [0, 0, 0, 0, 0, 0, 0]; // Sun -> Sat
+            filteredAttacks.forEach(attack => {
+                const day = new Date(attack.startTime).getDay();
+                dayCounts[day]++;
+            });
+            return {
+                labels: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+                datasets: [{
+                    label: 'Number of Attacks',
+                    data: dayCounts,
+                    backgroundColor: 'rgba(217, 160, 86, 0.6)'
+                }]
+            };
+        } catch (error) {
+            console.error("Error calculating weekly cycle:", error);
+            return null;
+        }
+    }, [filteredAttacks]);
+
+    const weeklyCycleOptions = {
+        ...commonChartOptions,
+        plugins: { ...commonChartOptions.plugins, legend: { display: false } },
+        scales: { ...commonChartOptions.scales, y: { ...commonChartOptions.scales.y, title: { display: true, text: 'Number of Attacks', color: '#B0A6A1' } } }
+    };
+
+    const timeOfDayData = React.useMemo(() => {
+        try {
+            if (filteredAttacks.length === 0) return null;
+
+            const timeOfDayCounts = {
+                'Overnight / Early Morning': 0, // 0-6 (midnight to 7am)
+                'Morning': 0,                   // 7-11 (7am to 12pm)
+                'Afternoon': 0,                 // 12-16 (12pm to 5pm)
+                'Evening': 0,                   // 17-21 (5pm to 10pm)
+                'Late Night': 0,                // 22-23 (10pm to midnight)
+            };
+
+            filteredAttacks.forEach(attack => {
+                try {
+                    const hour = new Date(attack.startTime).getHours();
+                    if (isNaN(hour)) return;
+
+                    if (hour < 7) {
+                        timeOfDayCounts['Overnight / Early Morning']++;
+                    } else if (hour < 12) {
+                        timeOfDayCounts['Morning']++;
+                    } else if (hour < 17) {
+                        timeOfDayCounts['Afternoon']++;
+                    } else if (hour < 22) {
+                        timeOfDayCounts['Evening']++;
+                    } else {
+                        timeOfDayCounts['Late Night']++;
+                    }
+                } catch(e) {
+                    // Ignore attacks with invalid start times
+                }
+            });
+            
+            const labels = Object.keys(timeOfDayCounts).map(label => 
+                label === 'Overnight / Early Morning' ? ['Overnight /', 'Early Morning'] : label
+            );
+            const data = Object.values(timeOfDayCounts);
+
+            return {
+                labels: labels,
+                datasets: [{
+                    label: 'Number of Attacks',
+                    data: data,
+                    backgroundColor: 'rgba(140, 122, 114, 0.6)'
+                }]
+            };
+        } catch (error) {
+            console.error("Error calculating time of day data:", error);
+            return null;
+        }
+    }, [filteredAttacks]);
+
+    const timeOfDayOptions = {
+        ...commonChartOptions,
+        plugins: { ...commonChartOptions.plugins, legend: { display: false } },
+        scales: { 
+            ...commonChartOptions.scales, 
+            x: {
+                ...commonChartOptions.scales.x,
+                ticks: {
+                    ...commonChartOptions.scales.x.ticks,
+                    autoSkip: false, // Ensure all labels are shown
+                },
+            },
+            y: { 
+                ...commonChartOptions.scales.y, 
+                title: { display: true, text: 'Number of Attacks', color: '#B0A6A1' } 
+            } 
+        }
+    };
     
     const timeRangeOptions = [
+        { id: '3m', label: 'Last 3 Months' },
+        { id: '6m', label: 'Last 6 Months' },
         { id: '12m', label: 'Last 12 Months' },
-        { id: '24m', label: 'Last 24 Months' },
         { id: 'all', label: 'All Time' },
+        { id: 'custom', label: 'Custom Range' },
     ];
 
     return (
@@ -595,17 +922,37 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                                 "View historical data for migraine days and attack frequency."
                             )
                         ),
-                        React.createElement('div', { className: "flex items-center gap-2 flex-shrink-0 bg-dark-bg p-1 rounded-full" },
+                        React.createElement('div', { className: "flex items-center gap-2 flex-wrap justify-center bg-dark-bg p-1 rounded-full" },
                             timeRangeOptions.map(option => (
                                 React.createElement(Chip, 
                                     {
                                         key: option.id,
                                         selected: timeRange === option.id,
-                                        onClick: () => setTimeRange(option.id)
+                                        onClick: () => handleTimeRangeChange(option.id)
                                     },
                                     option.label
                                 )
                             ))
+                        )
+                    ),
+                    timeRange === 'custom' && React.createElement('div', { className: "mt-4 pt-4 border-t border-dark-border flex flex-col sm:flex-row items-center gap-4" },
+                        React.createElement('div', { className: 'flex items-center gap-2' },
+                            React.createElement(Label, { htmlFor: 'start-date' }, 'From:'),
+                            React.createElement(Input, {
+                                type: 'date',
+                                id: 'start-date',
+                                value: customStartDate,
+                                onChange: e => setCustomStartDate(e.target.value)
+                            })
+                        ),
+                        React.createElement('div', { className: 'flex items-center gap-2' },
+                            React.createElement(Label, { htmlFor: 'end-date' }, 'To:'),
+                            React.createElement(Input, {
+                                type: 'date',
+                                id: 'end-date',
+                                value: customEndDate,
+                                onChange: e => setCustomEndDate(e.target.value)
+                            })
                         )
                     )
                 ),
@@ -634,6 +981,54 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                         )
                    )
                 ),
+                React.createElement(Card, { title: "Functional Disability Over Time" },
+                   React.createElement('p', { className: "text-sm text-dark-text-secondary mb-4 -mt-2" }, "Monthly average of your daily functional disability score (0-3)."),
+                   React.createElement('div', { className: "h-96" },
+                        disabilityScoreData ? (
+                            React.createElement(ChartComponent, { type: "line", data: disabilityScoreData, options: disabilityScoreOptions })
+                        ) : (
+                            React.createElement('div', { className: "flex items-center justify-center h-full" },
+                               React.createElement('p', { className: "text-dark-text-secondary text-center" }, "Log your daily disability score to see this chart.")
+                            )
+                        )
+                   )
+                ),
+                 React.createElement(Card, { title: "Medication Effectiveness" },
+                   React.createElement('p', { className: "text-sm text-dark-text-secondary mb-4 -mt-2" }, "Effectiveness breakdown of each medication, showing the percentage of doses that were effective, partially effective, or not effective."),
+                   React.createElement('div', { className: "h-96" },
+                        medEffectivenessData ? (
+                            React.createElement(ChartComponent, { type: "bar", data: medEffectivenessData, options: medEffectivenessOptions })
+                        ) : (
+                            React.createElement('div', { className: "flex items-center justify-center h-full" },
+                               React.createElement('p', { className: "text-dark-text-secondary text-center" }, "Log medication intakes and their effectiveness to see this chart.")
+                            )
+                        )
+                   )
+                ),
+                React.createElement(Card, { title: "Weekly Migraine Cycle" },
+                   React.createElement('p', { className: "text-sm text-dark-text-secondary mb-4 -mt-2" }, "Total number of migraine attacks started on each day of the week."),
+                   React.createElement('div', { className: "h-96" },
+                        weeklyCycleData ? (
+                            React.createElement(ChartComponent, { type: "bar", data: weeklyCycleData, options: weeklyCycleOptions })
+                        ) : (
+                            React.createElement('div', { className: "flex items-center justify-center h-full" },
+                               React.createElement('p', { className: "text-dark-text-secondary text-center" }, "Log migraine attacks to see this chart.")
+                            )
+                        )
+                   )
+                ),
+                React.createElement(Card, { title: "Time of Day Patterns" },
+                   React.createElement('p', { className: "text-sm text-dark-text-secondary mb-4 -mt-2" }, "Breakdown of when migraine attacks typically start throughout the day."),
+                   React.createElement('div', { className: "h-96" },
+                        timeOfDayData ? (
+                            React.createElement(ChartComponent, { type: "bar", data: timeOfDayData, options: timeOfDayOptions })
+                        ) : (
+                            React.createElement('div', { className: "flex items-center justify-center h-full" },
+                               React.createElement('p', { className: "text-dark-text-secondary text-center" }, "Log migraine attacks to see this chart.")
+                            )
+                        )
+                   )
+                ),
                 React.createElement(Card, { title: "Trigger Impact Analysis" },
                     React.createElement('p', { className: "text-sm text-dark-text-secondary mb-4 -mt-2" },
                         "This chart shows the percentage of days a migraine occurred when a trigger was logged on that day or the day before. This helps identify triggers with a higher probability of being followed by an attack."
@@ -650,7 +1045,7 @@ const Analytics = ({ attacks, medicationIntakes, medications, triggers, triggerL
                 ),
                 React.createElement(Card, { title: "Symptom Frequency" },
                     React.createElement('p', { className: "text-sm text-dark-text-secondary mb-4 -mt-2" },
-                        "Common symptoms reported during your last 50 migraine attacks to highlight current patterns."
+                        "Common symptoms reported during migraine attacks in the selected time range."
                     ),
                     React.createElement('div', { className: "h-96" },
                        symptomFrequencyData ? (

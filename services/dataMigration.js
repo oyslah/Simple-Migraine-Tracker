@@ -127,11 +127,26 @@ export const migrateMedicationIntakes = (data) => {
         .map(intake => {
             if (typeof intake !== 'object' || intake === null) return null;
             if (!intake.id || !intake.medicationId || !intake.timestamp) return null;
+            
+            let effectiveness;
+            if (intake.effectiveness) { // Already migrated or new format
+                effectiveness = intake.effectiveness;
+            } else if (typeof intake.abortedMigraine === 'boolean') { // Old format
+                if (intake.abortedMigraine) {
+                    effectiveness = 'effective';
+                } else if (intake.secondDoseNeeded === true) {
+                    effectiveness = 'partially_effective';
+                } else {
+                    effectiveness = 'not_effective';
+                }
+            }
+            
             return {
                 id: String(intake.id),
                 medicationId: String(intake.medicationId),
                 timestamp: String(intake.timestamp),
                 dose: String(intake.dose || 'N/A'),
+                effectiveness: effectiveness,
             };
         })
         .filter((intake) => intake !== null);

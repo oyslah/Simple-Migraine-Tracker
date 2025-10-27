@@ -2,7 +2,7 @@ import Dexie from 'dexie';
 
 export const db = new Dexie('MigraineTrackerDB');
 
-db.version(1).stores({
+db.version(2).stores({
   attacks: 'id, startTime, endTime',
   medications: 'id',
   medicationIntakes: 'id, medicationId, timestamp',
@@ -10,4 +10,5 @@ db.version(1).stores({
   symptoms: 'id', // Storing as objects {id, name}
   triggerLogs: 'date', // date is the primary key (YYYY-MM-DD)
   mohRules: 'medicationType',
+  disabilityLogs: 'date', // New table for disability score
 });

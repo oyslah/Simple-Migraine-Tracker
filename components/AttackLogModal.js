@@ -94,6 +94,21 @@ const AttackLogModal = ({ isOpen, onClose, onSave, attack, symptoms: availableSy
     }, [availableSymptoms, symptoms]);
     
     const modalId = React.useMemo(() => (attack?.id || 'new'), [attack]);
+    
+    const severityDescriptions = {
+        0: 'No pain',
+        1: 'Hurts a little',
+        2: 'Hurts a little',
+        3: 'Mild',
+        4: 'Mild',
+        5: 'Moderate',
+        6: 'Moderate',
+        7: 'Severe',
+        8: 'Severe',
+        9: 'Excruciating',
+        10: 'Excruciating'
+    };
+    const severityDescription = severityDescriptions[severity];
 
     return React.createElement(Modal, { isOpen: isOpen, onClose: onClose, title: attack ? 'Edit Migraine Attack' : 'Log Migraine Attack' },
         React.createElement('div', { className: "space-y-4" },
@@ -108,8 +123,34 @@ const AttackLogModal = ({ isOpen, onClose, onSave, attack, symptoms: availableSy
                 )
             ),
             React.createElement('div', null,
-                React.createElement(Label, { htmlFor: `severity-${modalId}` }, `Severity: ${severity}/10`),
-                React.createElement('input', { type: "range", id: `severity-${modalId}`, min: "0", max: "10", value: severity, onChange: e => setSeverity(parseInt(e.target.value, 10)), className: "w-full h-2 bg-dark-border rounded-lg appearance-none cursor-pointer" })
+                React.createElement(Label, { id: `severity-label-${modalId}` }, "Severity"),
+                React.createElement('div', {
+                    role: "group",
+                    'aria-labelledby': `severity-label-${modalId}`,
+                    className: "flex flex-wrap gap-2 mt-2"
+                },
+                    Array.from({ length: 11 }, (_, i) => i).map(num => (
+                        React.createElement('button', {
+                            key: num,
+                            type: 'button',
+                            'aria-pressed': severity === num,
+                            onClick: () => setSeverity(num),
+                            className: `w-10 h-10 flex items-center justify-center rounded-md font-bold text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-dark-bg-secondary ${
+                                severity === num
+                                    ? 'bg-dark-primary text-dark-bg ring-dark-primary'
+                                    : 'bg-dark-bg hover:bg-dark-border text-dark-text-primary'
+                            }`
+                        },
+                        num
+                        )
+                    ))
+                ),
+                React.createElement('p', {
+                    'aria-live': "polite",
+                    className: "text-center text-dark-text-secondary mt-2 min-h-[1.25rem]"
+                },
+                    severityDescription ? `${severity} - ${severityDescription}` : ''
+                )
             ),
             React.createElement('div', null,
                 React.createElement(Label, null, "Symptoms"),

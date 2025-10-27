@@ -95,12 +95,15 @@ const MedicationIntakeEditModal = ({ isOpen, onClose, onSave, intake, medication
     const [medicationId, setMedicationId] = React.useState('');
     const [timestamp, setTimestamp] = React.useState('');
     const [dose, setDose] = React.useState('');
+    const [effectiveness, setEffectiveness] = React.useState(null);
+
 
     React.useEffect(() => {
         if (isOpen && intake) {
             setMedicationId(intake.medicationId);
             setTimestamp(safeToDateTimeLocal(intake.timestamp));
             setDose(intake.dose);
+            setEffectiveness(intake.effectiveness || null);
         }
     }, [isOpen, intake]);
 
@@ -119,6 +122,7 @@ const MedicationIntakeEditModal = ({ isOpen, onClose, onSave, intake, medication
                 medicationId,
                 timestamp: intakeDate.toISOString(),
                 dose,
+                effectiveness,
             });
             onClose();
         } catch (error) {
@@ -126,6 +130,13 @@ const MedicationIntakeEditModal = ({ isOpen, onClose, onSave, intake, medication
             alert("Could not save. Please ensure the date and time are valid.");
         }
     };
+    
+    const EFFECTIVENESS_OPTIONS = [
+        { id: null, label: 'Not Sure' },
+        { id: 'not_effective', label: 'Not Effective' },
+        { id: 'partially_effective', label: 'Partially Effective' },
+        { id: 'effective', label: 'Effective' },
+    ];
 
     return React.createElement(Modal, { isOpen: isOpen, onClose: onClose, title: "Edit Medication Intake" },
         React.createElement('div', { className: "space-y-4" },
@@ -152,6 +163,18 @@ const MedicationIntakeEditModal = ({ isOpen, onClose, onSave, intake, medication
             React.createElement('div', null,
                 React.createElement(Label, { htmlFor: "med-time-edit" }, "Time Taken"),
                 React.createElement(Input, { type: "datetime-local", id: "med-time-edit", value: timestamp, onChange: e => setTimestamp(e.target.value) })
+            ),
+            React.createElement('div', { className: "space-y-3 pt-4 mt-4 border-t border-dark-border" },
+                React.createElement(Label, { className: "mb-2" }, "How effective was this dose?"),
+                 React.createElement('div', { className: 'flex flex-wrap gap-2' },
+                    EFFECTIVENESS_OPTIONS.map(option => (
+                        React.createElement(Chip, {
+                            key: option.id ?? 'not-sure',
+                            selected: effectiveness === option.id,
+                            onClick: () => setEffectiveness(option.id),
+                        }, option.label)
+                    ))
+                )
             )
         ),
         React.createElement('div', { className: "mt-6 flex justify-end space-x-2" },
@@ -652,6 +675,173 @@ const CheckinManager = ({ triggerLogs, triggers, upsertTriggerLog }) => {
     );
 };
 
+const DisabilityLogModal = ({ isOpen, onClose, log, onSave, disabilityLogs }) => {
+    const [date, setDate] = React.useState('');
+    const [score, setScore] = React.useState(0);
+    const [isEditing, setIsEditing] = React.useState(false);
+    const [warning, setWarning] = React.useState('');
+
+    React.useEffect(() => {
+        if (isOpen) {
+            const isEditMode = !!log;
+            setIsEditing(isEditMode);
+            if (isEditMode) {
+                setDate(log.date);
+                setScore(log.score);
+            } else {
+                const yesterday = new Date();
+                yesterday.setDate(yesterday.getDate() - 1);
+                const initialDate = yesterday.toISOString().split('T')[0];
+                setDate(initialDate);
+                setScore(0);
+            }
+            setWarning('');
+        }
+    }, [isOpen, log]);
+
+    const handleDateChange = (newDate) => {
+        setDate(newDate);
+        const existingLog = disabilityLogs.find(l => l.date === newDate);
+        if (existingLog) {
+            setScore(existingLog.score);
+            setWarning('A log for this date already exists. Saving will overwrite it.');
+        } else {
+            setScore(0);
+            setWarning('');
+        }
+    };
+
+    const handleSave = () => {
+        if (!date) {
+            alert('Please select a date.');
+            return;
+        }
+        onSave({ date, score });
+        onClose();
+    };
+
+    const scores = [
+        { value: 0, label: "0 - Full Function" },
+        { value: 1, label: "1 - Mild Impairment" },
+        { value: 2, label: "2 - Moderate Impairment" },
+        { value: 3, label: "3 - Severe Impairment" },
+    ];
+
+    return React.createElement(Modal, { isOpen: isOpen, onClose: onClose, title: isEditing ? "Edit Disability Log" : "Add Disability Log" },
+        React.createElement('div', { className: "space-y-4" },
+            React.createElement('div', null,
+                React.createElement(Label, { htmlFor: "disability-date" }, "Date"),
+                React.createElement(Input, {
+                    type: "date",
+                    id: "disability-date",
+                    value: date,
+                    onChange: e => handleDateChange(e.target.value),
+                    disabled: isEditing,
+                    max: new Date().toISOString().split('T')[0]
+                }),
+                warning && React.createElement('p', { className: "text-xs text-dark-warning mt-1" }, warning)
+            ),
+            React.createElement('div', null,
+                React.createElement(Label, { htmlFor: "disability-score" }, "Score"),
+                React.createElement(Select, {
+                    id: "disability-score",
+                    value: score,
+                    onChange: e => setScore(parseInt(e.target.value, 10))
+                },
+                    scores.map(s => React.createElement('option', { key: s.value, value: s.value }, s.label))
+                )
+            )
+        ),
+        React.createElement('div', { className: "mt-6 flex justify-end gap-2" },
+            React.createElement(Button, { variant: "secondary", onClick: onClose }, "Cancel"),
+            React.createElement(Button, { onClick: handleSave }, isEditing ? "Save Changes" : "Save Log")
+        )
+    );
+};
+
+const DisabilityLogManager = ({ disabilityLogs, upsertDisabilityLog }) => {
+    const [editingLog, setEditingLog] = React.useState(null);
+    const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
+    const [currentPage, setCurrentPage] = React.useState(1);
+    const ITEMS_PER_PAGE = 15;
+
+    const sortedLogs = React.useMemo(() => {
+        try {
+            return [...disabilityLogs].sort((a,b) => {
+                const timeA = a?.date ? new Date(a.date).getTime() : 0;
+                const timeB = b?.date ? new Date(b.date).getTime() : 0;
+                if(isNaN(timeA) || isNaN(timeB)) return 0;
+                return timeB - timeA;
+            });
+        } catch (e) {
+            console.error("Failed to sort disability logs:", e);
+            return disabilityLogs;
+        }
+    }, [disabilityLogs]);
+    
+    const totalPages = Math.ceil(sortedLogs.length / ITEMS_PER_PAGE);
+    const paginatedLogs = sortedLogs.slice(
+        (currentPage - 1) * ITEMS_PER_PAGE,
+        currentPage * ITEMS_PER_PAGE
+    );
+     React.useEffect(() => {
+        if (currentPage > totalPages && totalPages > 0) {
+            setCurrentPage(totalPages);
+        } else if (totalPages === 0) {
+            setCurrentPage(1);
+        }
+    }, [sortedLogs.length, currentPage, totalPages]);
+
+    const scoreLabels = {
+        0: "Full Function",
+        1: "Mild Impairment",
+        2: "Moderate Impairment",
+        3: "Severe Impairment"
+    };
+
+    const handleSaveLog = (log) => {
+        upsertDisabilityLog(log);
+        setEditingLog(null);
+        setIsAddModalOpen(false);
+    };
+
+    return React.createElement(Card, { title: "Functional Disability Log History" },
+        React.createElement('div', { className: "space-y-3" },
+            paginatedLogs.length > 0 ? paginatedLogs.map(log => (
+                React.createElement('div', { key: log.date, className: "p-3 bg-dark-bg rounded-md flex justify-between items-center" },
+                    React.createElement('div', null,
+                        React.createElement('p', { className: "font-semibold" }, safeFormatDateTime(log.date, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }, log.date)),
+                        React.createElement('p', { className: "text-sm text-dark-text-secondary" }, `Score: ${log.score} - ${scoreLabels[log.score] || 'Unknown'}`)
+                    ),
+                    React.createElement(Button, { variant: "secondary", onClick: () => setEditingLog(log) }, "Edit")
+                )
+            )) : (
+                 React.createElement('p', { className: "text-dark-text-secondary text-center py-4" }, "No disability scores logged yet.")
+            )
+        ),
+
+        totalPages > 1 && React.createElement('div', { className: "mt-6 flex justify-between items-center text-sm" },
+            React.createElement(Button, { variant: "secondary", onClick: () => setCurrentPage(p => Math.max(1, p - 1)), disabled: currentPage === 1 }, "Previous"),
+            React.createElement('span', { className: "text-dark-text-secondary" }, `Page ${currentPage} of ${totalPages}`),
+            React.createElement(Button, { variant: "secondary", onClick: () => setCurrentPage(p => Math.min(totalPages, p + 1)), disabled: currentPage === totalPages }, "Next")
+        ),
+
+        React.createElement('div', { className: "mt-6" },
+            React.createElement(Button, { onClick: () => setIsAddModalOpen(true) }, React.createElement(PlusIcon), " Add Past Log")
+        ),
+
+        (editingLog || isAddModalOpen) && React.createElement(DisabilityLogModal, 
+            {
+                isOpen: !!editingLog || isAddModalOpen,
+                onClose: () => { setEditingLog(null); setIsAddModalOpen(false); },
+                log: editingLog,
+                disabilityLogs: disabilityLogs,
+                onSave: handleSaveLog
+            }
+        )
+    );
+};
+
 const DataManager = () => {
     const fileInputRef = React.useRef(null);
 
@@ -665,6 +855,7 @@ const DataManager = () => {
                 symptoms: await db.symptoms.toArray(),
                 triggerLogs: await db.triggerLogs.toArray(),
                 mohRules: await db.mohRules.toArray(),
+                disabilityLogs: await db.disabilityLogs.toArray(),
             };
 
             const dataStr = JSON.stringify(appData, null, 2);
@@ -717,9 +908,10 @@ const DataManager = () => {
                     symptoms: data.symptoms ? migrateSymptoms(data.symptoms) : [],
                     triggerLogs: data.triggerLogs ? migrateTriggerLogs(data.triggerLogs) : [],
                     mohRules: data.mohRules ? migrateMohRules(data.mohRules) : [],
+                    disabilityLogs: data.disabilityLogs || [], // Assume new field might not need migration yet
                 };
                 
-                await db.transaction('rw', db.attacks, db.medications, db.medicationIntakes, db.triggers, db.symptoms, db.triggerLogs, db.mohRules, async () => {
+                await db.transaction('rw', ...Object.values(db.tables), async () => {
                     // Clear all existing data
                     await Promise.all(Object.values(db.tables).map(table => table.clear()));
 
@@ -731,6 +923,7 @@ const DataManager = () => {
                     if (migratedData.symptoms.length > 0) await db.symptoms.bulkAdd(migratedData.symptoms);
                     if (migratedData.triggerLogs.length > 0) await db.triggerLogs.bulkAdd(migratedData.triggerLogs);
                     if (migratedData.mohRules.length > 0) await db.mohRules.bulkAdd(migratedData.mohRules);
+                    if (migratedData.disabilityLogs.length > 0) await db.disabilityLogs.bulkAdd(migratedData.disabilityLogs);
                 });
 
                 alert('Data imported successfully! The app will now reload.');
@@ -760,9 +953,10 @@ const DataManager = () => {
 
 const LogAndSettings = (props) => {
     const [activeTab, setActiveTab] = React.useState('attacks');
+    const { disabilityLogs, upsertDisabilityLog } = props;
 
     return React.createElement('div', { className: "space-y-6" },
-         React.createElement('h2', { className: "text-3xl font-bold text-dark-text-primary" }, "Log & Settings"),
+         React.createElement('h2', { className: "text-3xl font-bold text-dark-text-primary" }, "Logs & Settings"),
         React.createElement('div', { className: "border-b border-dark-border" },
             React.createElement('nav', { className: "-mb-px flex space-x-6 flex-wrap" },
                 React.createElement(TabButton, { active: activeTab === 'attacks', onClick: () => setActiveTab('attacks') }, "Attack Log"),
@@ -770,6 +964,7 @@ const LogAndSettings = (props) => {
                 React.createElement(TabButton, { active: activeTab === 'triggers', onClick: () => setActiveTab('triggers') }, "Triggers"),
                 React.createElement(TabButton, { active: activeTab === 'symptoms', onClick: () => setActiveTab('symptoms') }, "Symptoms"),
                 React.createElement(TabButton, { active: activeTab === 'checkins', onClick: () => setActiveTab('checkins') }, "Daily Check-ins"),
+                React.createElement(TabButton, { active: activeTab === 'disability', onClick: () => setActiveTab('disability') }, "Disability Log"),
                 React.createElement(TabButton, { active: activeTab === 'data', onClick: () => setActiveTab('data') }, "Data Management")
             )
         ),
@@ -779,6 +974,7 @@ const LogAndSettings = (props) => {
             activeTab === 'triggers' && React.createElement(TriggerManager, props),
             activeTab === 'symptoms' && React.createElement(SymptomManager, props),
             activeTab === 'checkins' && React.createElement(CheckinManager, props),
+            activeTab === 'disability' && React.createElement(DisabilityLogManager, { disabilityLogs, upsertDisabilityLog }),
             activeTab === 'data' && React.createElement(DataManager, props)
         )
     );

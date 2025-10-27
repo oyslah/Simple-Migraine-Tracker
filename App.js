@@ -17,7 +17,7 @@ const AnalyticsErrorFallback = () => (
             React.createElement('p', { className: "text-dark-text-secondary mt-2" }, "An unexpected error occurred while trying to render the analytics charts."),
             React.createElement('p', { className: "text-dark-text-secondary mt-1" }, "This can sometimes be caused by corrupted data. Please try the following:"),
             React.createElement('ul', { className: "list-disc list-inside text-sm text-dark-text-secondary mt-2 pl-2" },
-                React.createElement('li', null, "Go to the \"Log & Settings\" tab and verify your attack and medication history for any invalid entries."),
+                React.createElement('li', null, "Go to the \"Logs & Settings\" tab and verify your attack and medication history for any invalid entries."),
                 React.createElement('li', null, "Try refreshing the application.")
             )
         )
@@ -56,6 +56,7 @@ const App = () => {
     const [symptoms, setSymptoms] = React.useState([]);
     const [triggerLogs, setTriggerLogs] = React.useState([]);
     const [mohRules, setMohRules] = React.useState([]);
+    const [disabilityLogs, setDisabilityLogs] = React.useState([]);
     const [installPromptEvent, setInstallPromptEvent] = React.useState(null);
     const [showInstallBanner, setShowInstallBanner] = React.useState(false);
 
@@ -105,7 +106,7 @@ const App = () => {
                         mohRules: DEFAULT_MOH_RULES
                     };
 
-                    await db.transaction('rw', db.attacks, db.medications, db.medicationIntakes, db.triggers, db.symptoms, db.triggerLogs, db.mohRules, async () => {
+                    await db.transaction('rw', db.attacks, db.medications, db.medicationIntakes, db.triggers, db.symptoms, db.triggerLogs, db.mohRules, db.disabilityLogs, async () => {
                         for (const key in lsKeys) {
                             const lsKey = lsKeys[key];
                             const item = localStorage.getItem(lsKey);
@@ -145,6 +146,7 @@ const App = () => {
                     symptomsData,
                     triggerLogsData,
                     mohRulesData,
+                    disabilityLogsData,
                 ] = await Promise.all([
                     db.attacks.orderBy('startTime').reverse().toArray(),
                     db.medications.toArray(),
@@ -153,6 +155,7 @@ const App = () => {
                     db.symptoms.toArray(),
                     db.triggerLogs.orderBy('date').reverse().toArray(),
                     db.mohRules.toArray(),
+                    db.disabilityLogs.orderBy('date').reverse().toArray(),
                 ]);
                 
                 setAttacks(attacksData);
@@ -164,6 +167,7 @@ const App = () => {
                 setSymptoms(symptomsData.length > 0 ? symptomsData.map(s => s.name) : DEFAULT_SYMPTOMS);
                 setTriggerLogs(triggerLogsData);
                 setMohRules(mohRulesData.length > 0 ? mohRulesData : DEFAULT_MOH_RULES);
+                setDisabilityLogs(disabilityLogsData);
 
             } catch (error) {
                 console.error("Failed to load or migrate data:", error);
@@ -243,6 +247,12 @@ const App = () => {
     const allLogs = await db.triggerLogs.orderBy('date').reverse().toArray();
     setTriggerLogs(allLogs);
   };
+
+  const upsertDisabilityLog = async (log) => {
+    await db.disabilityLogs.put(log);
+    const allLogs = await db.disabilityLogs.orderBy('date').reverse().toArray();
+    setDisabilityLogs(allLogs);
+  };
   
   const handleSetMedications = async (newMedications) => {
       await db.medications.clear();
@@ -271,7 +281,7 @@ const App = () => {
   const navItems = [
     { id: 'home', label: 'Home', icon: React.createElement(HomeIcon), view: 'home' },
     { id: 'analytics', label: 'Analytics', icon: React.createElement(ChartBarIcon), view: 'analytics' },
-    { id: 'log_settings', label: 'Log & Settings', icon: React.createElement(CogIcon), view: 'log_settings' },
+    { id: 'log_settings', label: 'Logs & Settings', icon: React.createElement(CogIcon), view: 'log_settings' },
   ];
 
   const renderView = () => {
@@ -289,9 +299,14 @@ const App = () => {
           deleteAttack: deleteAttack,
           upsertTriggerLog: upsertTriggerLog,
           medications: medications,
+          medicationIntakes: medicationIntakes,
           addMedicationIntake: addMedicationIntake,
+          updateMedicationIntake: updateMedicationIntake,
+          deleteMedicationIntake: deleteMedicationIntake,
           symptoms: symptoms,
-          setSymptoms: handleSetSymptoms
+          setSymptoms: handleSetSymptoms,
+          disabilityLogs: disabilityLogs,
+          upsertDisabilityLog: upsertDisabilityLog
         });
       case 'analytics':
         return React.createElement(ErrorBoundary, { fallback: React.createElement(AnalyticsErrorFallback) },
@@ -301,7 +316,8 @@ const App = () => {
               medicationIntakes: medicationIntakes,
               medications: medications,
               triggers: triggers,
-              mohRules: mohRules
+              mohRules: mohRules,
+              disabilityLogs: disabilityLogs,
             })
         );
       case 'log_settings':
@@ -323,6 +339,8 @@ const App = () => {
           upsertTriggerLog: upsertTriggerLog,
           mohRules: mohRules,
           setMohRules: handleSetMohRules,
+          disabilityLogs: disabilityLogs,
+          upsertDisabilityLog: upsertDisabilityLog,
         });
       default:
         return React.createElement(Dashboard, {
@@ -334,9 +352,14 @@ const App = () => {
           deleteAttack: deleteAttack,
           upsertTriggerLog: upsertTriggerLog,
           medications: medications,
+          medicationIntakes: medicationIntakes,
           addMedicationIntake: addMedicationIntake,
+          updateMedicationIntake: updateMedicationIntake,
+          deleteMedicationIntake: deleteMedicationIntake,
           symptoms: symptoms,
-          setSymptoms: handleSetSymptoms
+          setSymptoms: handleSetSymptoms,
+          disabilityLogs: disabilityLogs,
+          upsertDisabilityLog: upsertDisabilityLog
         });
     }
   };
