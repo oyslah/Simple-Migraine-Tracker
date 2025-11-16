@@ -2,13 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Migraine Tracker</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="theme-color" content="#4A3F3A">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Migraine Tracker">
     <link rel="apple-touch-icon" href="/icon.svg">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -48,8 +48,48 @@
   }
 }
 </script>
+
+    <!-- Status Bar Configuration for Android -->
+    <script>
+      document.addEventListener('DOMContentLoaded', function() {
+        // Add padding for status bar on mobile devices
+        const addStatusBarPadding = () => {
+          const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+          if (isMobile) {
+            // Get the root element where your app mounts
+            const rootElement = document.getElementById('root');
+            if (rootElement) {
+              // Add safe area padding to the root element
+              rootElement.style.paddingTop = 'env(safe-area-inset-top, 20px)';
+              rootElement.style.paddingTop = 'constant(safe-area-inset-top, 20px)';
+            }
+          }
+        };
+        
+        // Apply padding initially
+        addStatusBarPadding();
+        
+        // Reapply if window size changes (for orientation changes)
+        window.addEventListener('resize', addStatusBarPadding);
+      });
+    </script>
+    
+    <!-- CSS for menu button spacing -->
+    <style>
+      @media (max-width: 768px) {
+        .menu-button {
+          margin-top: 10px !important;
+          padding-top: 5px !important;
+          z-index: 1000 !important;
+        }
+        body {
+          padding-top: env(safe-area-inset-top);
+          padding-top: constant(safe-area-inset-top);
+        }
+      }
+    </style>
 </head>
-  <body class="bg-dark-bg">
+  <body class="bg-dark-bg pt-4 md:pt-0">
     <div id="root"></div>
     <script type="module" src="/index.js"></script>
     <script>
